@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Verify Email - Go Tawi</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/auth.css">
+    </style>
+</head>
+<body>
+    <!-- Background Shapes -->
+    <div class="bg-shape bg-shape-1"></div>
+    <div class="bg-shape bg-shape-2"></div>
+    <div class="bg-shape bg-shape-3"></div>
+
+    <!-- Confirmation Container -->
+    <div class="confirmation-container">
+        <div class="confirmation-header">
+            <div class="icon-container">
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2">
+                    <path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"></path>
+                    <polyline points="22,6 12,13 2,6"></polyline>
+                </svg>
+            </div>
+            <h1 class="confirmation-title">Verify Your Email</h1>
+            <p class="confirmation-subtitle">
+                We've sent a 6-digit verification code to<br>
+                <span class="email-display" id="emailDisplay">your.email@example.com</span>
+            </p>
+        </div>
+
+        <div class="message" id="message"></div>
+
+        <form id="verificationForm">
+            <div class="code-input-container">
+                <input type="text" maxlength="1" class="code-input" id="code1" pattern="[0-9]" inputmode="numeric">
+                <input type="text" maxlength="1" class="code-input" id="code2" pattern="[0-9]" inputmode="numeric">
+                <input type="text" maxlength="1" class="code-input" id="code3" pattern="[0-9]" inputmode="numeric">
+                <input type="text" maxlength="1" class="code-input" id="code4" pattern="[0-9]" inputmode="numeric">
+                <input type="text" maxlength="1" class="code-input" id="code5" pattern="[0-9]" inputmode="numeric">
+                <input type="text" maxlength="1" class="code-input" id="code6" pattern="[0-9]" inputmode="numeric">
+            </div>
+
+            <div class="timer-container">
+                Code expires in <span class="timer" id="timer">05:00</span>
+            </div>
+
+            <button type="submit" class="verify-button" id="verifyBtn" disabled>
+                Verify Email
+            </button>
+
+            <button type="button" class="resend-button" id="resendBtn" disabled>
+                Resend Code
+            </button>
+
+            <div class="info-box">
+                <strong>
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:inline-block;vertical-align:middle;margin-right:4px">
+                        <circle cx="12" cy="12" r="10"></circle>
+                        <line x1="12" y1="16" x2="12" y2="12"></line>
+                        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+                    </svg>
+                    Didn't receive the code?
+                </strong>
+                Check your spam folder or wait for the timer to expire to request a new code.
+            </div>
+        </form>
+    </div>
+
+    <script>
+        // Get email from URL parameter
+        const urlParams = new URLSearchParams(window.location.search);
+        const email = urlParams.get('email') || 'your.email@example.com';
+        document.getElementById('emailDisplay').textContent = email;
+
+        // Code inputs
+        const codeInputs = [
+            document.getElementById('code1'),
+            document.getElementById('code2'),
+            document.getElementById('code3'),
+            document.getElementById('code4'),
+            document.getElementById('code5'),
+            document.getElementById('code6')
+        ];
+
+        const verifyBtn = document.getElementById('verifyBtn');
+        const resendBtn = document.getElementById('resendBtn');
+        const messageDiv = document.getElementById('message');
+
+        // Auto-focus and auto-advance
+        codeInputs.forEach((input, index) => {
+            input.addEventListener('input', (e) => {
+                const value = e.target.value;
+                
+                // Only allow numbers
+                if (!/^\d$/.test(value)) {
+                    e.target.value = '';
+                    return;
+                }
+
+                // Add filled class
+                e.target.classList.add('filled');
+                e.target.classList.remove('error');
+
+                // Move to next input
+                if (value && index < codeInputs.length - 1) {
+                    codeInputs[index + 1].focus();
+                }
+
+                // Check if all inputs are filled
+                checkAllFilled();
+            });
+
+            input.addEventListener('keydown', (e) => {
+                // Move back on backspace
+                if (e.key === 'Backspace' && !e.target.value && index > 0) {
+                    codeInputs[index - 1].focus();
+                }
+
+                // Move forward on arrow right
+                if (e.key === 'ArrowRight' && index < codeInputs.length - 1) {
+                    codeInputs[index + 1].focus();
+                }
+
+                // Move back on arrow left
+                if (e.key === 'ArrowLeft' && index > 0) {
+                    codeInputs[index - 1].focus();
+                }
+            });
+
+            input.addEventListener('paste', (e) => {
+                e.preventDefault();
+                const pastedData = e.clipboardData.getData('text').replace(/\D/g, '');
+                
+                if (pastedData.length === 6) {
+                    codeInputs.forEach((input, i) => {
+                        input.value = pastedData[i] || '';
+                        if (pastedData[i]) input.classList.add('filled');
+                    });
+                    checkAllFilled();
+                }
+            });
+        });
+
+        function checkAllFilled() {
+            const allFilled = codeInputs.every(input => input.value.length === 1);
+            verifyBtn.disabled = !allFilled;
+        }
+
+        // Timer countdown
+        let timeLeft = 300; // 5 minutes
+        const timerElement = document.getElementById('timer');
+
+        const countdown = setInterval(() => {
+            timeLeft--;
+            
+            const minutes = Math.floor(timeLeft / 60);
+            const seconds = timeLeft % 60;
+            timerElement.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+            if (timeLeft <= 0) {
+                clearInterval(countdown);
+                timerElement.textContent = '00:00';
+                resendBtn.disabled = false;
+                showMessage('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:inline-block;vertical-align:middle;margin-right:6px"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg> Code expired. Please request a new one.', 'error');
+            }
+        }, 1000);
+
+        // Form submission
+        const verificationForm = document.getElementById('verificationForm');
+        verificationForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+
+            const code = codeInputs.map(input => input.value).join('');
+            console.log('Verification code:', code);
+
+            // Simulate verification
+            verifyBtn.innerHTML = 'Verifying <span class="spinner"></span>';
+            verifyBtn.disabled = true;
+
+            setTimeout(() => {
+                // Simulate success (in real app, validate with backend)
+                const isValid = true; // Replace with actual API call
+
+                if (isValid) {
+                    showMessage('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:inline-block;vertical-align:middle;margin-right:6px"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg> Email verified successfully! Redirecting...', 'success');
+                    setTimeout(() => {
+                        window.location.href = '../index.html';
+                    }, 2000);
+                } else {
+                    showMessage('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:inline-block;vertical-align:middle;margin-right:6px"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="15" x2="12" y2="9"></line><line x1="12" y1="17" x2="12.01" y2="17"></line></svg> Invalid code. Please try again.', 'error');
+                    codeInputs.forEach(input => {
+                        input.classList.add('error');
+                        input.value = '';
+                        input.classList.remove('filled');
+                    });
+                    codeInputs[0].focus();
+                    verifyBtn.innerHTML = 'Verify Email';
+                    verifyBtn.disabled = false;
+                }
+            }, 1500);
+        });
+
+        // Resend code
+        resendBtn.addEventListener('click', () => {
+            resendBtn.disabled = true;
+            resendBtn.textContent = 'Sending...';
+
+            setTimeout(() => {
+                // Reset timer
+                clearInterval(countdown);
+                timeLeft = 300;
+                
+                // Clear inputs
+                codeInputs.forEach(input => {
+                    input.value = '';
+                    input.classList.remove('filled', 'error');
+                });
+                codeInputs[0].focus();
+
+                showMessage('<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="display:inline-block;vertical-align:middle;margin-right:6px"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg> New code sent! Check your email.', 'success');
+                resendBtn.textContent = 'Resend Code';
+                
+                // Restart countdown
+                const newCountdown = setInterval(() => {
+                    timeLeft--;
+                    const minutes = Math.floor(timeLeft / 60);
+                    const seconds = timeLeft % 60;
+                    timerElement.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+
+                    if (timeLeft <= 0) {
+                        clearInterval(newCountdown);
+                        resendBtn.disabled = false;
+                    }
+                }, 1000);
+            }, 1000);
+        });
+
+        function showMessage(text, type) {
+            messageDiv.innerHTML = text;
+            messageDiv.className = `message ${type} show`;
+            setTimeout(() => {
+                messageDiv.classList.remove('show');
+            }, 3000);
+        }
+
+        // Auto-focus first input
+        codeInputs[0].focus();
+    </script>
+</body>
+</html>

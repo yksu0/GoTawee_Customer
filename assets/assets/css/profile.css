@@ -1,0 +1,1490 @@
+/**
+ * ============================================================================
+ * PROFILE PAGE STYLESHEET
+ * ============================================================================
+ * 
+ * @file        profile.css
+ * @description Dedicated stylesheet for user profile and account management page
+ * @version     1.0.0
+ * @author      Development Team
+ * @dependency  style.css (base styles and CSS variables)
+ * 
+ * ----------------------------------------------------------------------------
+ * PURPOSE
+ * ----------------------------------------------------------------------------
+ * 
+ * This stylesheet provides styling for the user profile interface, including:
+ * - User information card with avatar and details
+ * - Statistics dashboard (orders, spending, addresses)
+ * - Account management menu items
+ * - Recent order history preview
+ * - Logout functionality with confirmation modal
+ * - Settings and preferences access
+ * 
+ * The design focuses on clear information hierarchy and easy access to
+ * account-related features while maintaining visual consistency with the
+ * overall application design system.
+ * 
+ * ----------------------------------------------------------------------------
+ * CONNECTED HTML
+ * ----------------------------------------------------------------------------
+ * 
+ * pages/profile.html
+ * 
+ */
+
+body {
+    background: var(--porcelain);
+    padding-bottom: 100px;
+}
+
+.profile-page {
+    max-width: 430px;
+    margin: 0 auto;
+    background: white;
+    min-height: 100vh;
+    position: relative;
+}
+
+/* Background decorations */
+.background-decoration {
+    position: fixed;
+    pointer-events: none;
+    z-index: 0;
+}
+
+.bg-circle-1 {
+    top: 5%;
+    right: -60px;
+    width: 280px;
+    height: 280px;
+    background: radial-gradient(circle, rgba(35,126,86,0.1) 0%, transparent 70%);
+    border-radius: 50%;
+    filter: blur(50px);
+}
+
+.bg-circle-2 {
+    top: 35%;
+    left: -70px;
+    width: 250px;
+    height: 250px;
+    background: radial-gradient(circle, rgba(234,210,144,0.15) 0%, transparent 70%);
+    border-radius: 50%;
+    filter: blur(45px);
+}
+
+/* Header */
+.profile-header {
+    position: relative;
+    padding: 20px;
+    background: linear-gradient(135deg, var(--turf-green) 0%, var(--evergreen) 100%);
+    color: white;
+    z-index: 1;
+}
+
+.header-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 24px;
+}
+
+.page-title {
+    font-size: 24px;
+    font-weight: 700;
+}
+
+.settings-btn {
+    width: 40px;
+    height: 40px;
+    background: rgba(255,255,255,0.2);
+    border: none;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    backdrop-filter: blur(10px);
+}
+
+.settings-btn:hover {
+    background: rgba(255,255,255,0.3);
+    transform: rotate(90deg);
+}
+
+.settings-btn svg {
+    color: white;
+}
+
+/* User Info Card */
+.user-info-card {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 20px;
+    background: rgba(255,255,255,0.15);
+    border-radius: 16px;
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255,255,255,0.2);
+}
+
+.user-avatar {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--light-gold) 0%, var(--amber-flame) 100%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    font-weight: 700;
+    color: var(--evergreen);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+    border: 4px solid white;
+    position: relative;
+    flex-shrink: 0;
+}
+
+.avatar-badge {
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    width: 28px;
+    height: 28px;
+    background: var(--turf-green);
+    border: 3px solid white;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.avatar-badge:hover {
+    transform: scale(1.1);
+}
+
+.avatar-badge svg {
+    width: 14px;
+    height: 14px;
+    color: white;
+}
+
+.user-details {
+    flex: 1;
+}
+
+.user-name {
+    font-size: 22px;
+    font-weight: 700;
+    margin-bottom: 4px;
+}
+
+.user-email {
+    font-size: 14px;
+    opacity: 0.9;
+    margin-bottom: 8px;
+}
+
+.user-member-since {
+    font-size: 12px;
+    opacity: 0.8;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+}
+
+.user-member-since svg {
+    width: 14px;
+    height: 14px;
+}
+
+/* Stats Section */
+.stats-section {
+    padding: 20px;
+    position: relative;
+    z-index: 1;
+}
+
+.stats-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 12px;
+}
+
+.stat-card {
+    padding: 16px;
+    background: linear-gradient(135deg, rgba(35,126,86,0.06) 0%, rgba(35,126,86,0.02) 100%);
+    border: 2px solid rgba(35,126,86,0.1);
+    border-radius: 16px;
+    text-align: center;
+    transition: all 0.3s ease;
+}
+
+.stat-card:hover {
+    transform: translateY(-4px);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+}
+
+.stat-value {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--turf-green);
+    margin-bottom: 4px;
+}
+
+.stat-label {
+    font-size: 12px;
+    color: #666;
+    font-weight: 500;
+}
+
+/* Menu Section */
+.menu-section {
+    padding: 0 20px 20px;
+    position: relative;
+    z-index: 1;
+}
+
+.section-title {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--evergreen);
+    margin-bottom: 16px;
+    padding-left: 4px;
+}
+
+.menu-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.menu-item {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 16px;
+    background: white;
+    border: 2px solid #f0f0f0;
+    border-radius: 16px;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.menu-item:hover {
+    border-color: var(--turf-green);
+    transform: translateX(4px);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+}
+
+.menu-icon {
+    width: 48px;
+    height: 48px;
+    background: linear-gradient(135deg, rgba(35,126,86,0.1) 0%, rgba(35,126,86,0.05) 100%);
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.menu-icon svg {
+    color: var(--turf-green);
+    width: 22px;
+    height: 22px;
+}
+
+.menu-content {
+    flex: 1;
+}
+
+.menu-title {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--evergreen);
+    margin-bottom: 4px;
+}
+
+.menu-subtitle {
+    font-size: 13px;
+    color: #999;
+}
+
+.menu-arrow {
+    width: 24px;
+    height: 24px;
+    color: #ccc;
+    transition: all 0.3s ease;
+}
+
+.menu-item:hover .menu-arrow {
+    color: var(--turf-green);
+    transform: translateX(4px);
+}
+
+.menu-badge {
+    padding: 4px 10px;
+    background: var(--amber-flame);
+    color: var(--evergreen);
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+/* Order History Section */
+.orders-preview {
+    margin-top: 24px;
+}
+
+.order-card {
+    padding: 16px;
+    background: white;
+    border: 2px solid #f0f0f0;
+    border-radius: 16px;
+    margin-bottom: 12px;
+    transition: all 0.3s ease;
+}
+
+.order-card:hover {
+    border-color: var(--turf-green);
+    box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+}
+
+.order-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 12px;
+}
+
+.order-id {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--evergreen);
+}
+
+.order-status {
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.order-status.completed {
+    background: #e8f5e9;
+    color: var(--turf-green);
+}
+
+.order-status.in-progress {
+    background: #fff4e6;
+    color: #ff9800;
+}
+
+.order-status.cancelled {
+    background: #ffebee;
+    color: #f44336;
+}
+
+.order-restaurant {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--evergreen);
+    margin-bottom: 8px;
+}
+
+.order-details {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.order-items {
+    font-size: 13px;
+    color: #666;
+}
+
+.order-total {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--turf-green);
+}
+
+.order-date {
+    font-size: 12px;
+    color: #999;
+    margin-top: 8px;
+}
+
+/* Logout Button */
+.logout-section {
+    padding: 0 20px 20px;
+    position: relative;
+    z-index: 1;
+}
+
+.logout-btn {
+    width: 100%;
+    padding: 16px;
+    background: linear-gradient(135deg, rgba(244,67,54,0.1) 0%, rgba(244,67,54,0.05) 100%);
+    border: 2px solid rgba(244,67,54,0.2);
+    border-radius: 16px;
+    color: #f44336;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+}
+
+.logout-btn:hover {
+    background: #f44336;
+    color: white;
+    border-color: #f44336;
+    transform: translateY(-2px);
+    box-shadow: 0 8px 24px rgba(244,67,54,0.3);
+}
+
+.logout-btn svg {
+    width: 20px;
+    height: 20px;
+}
+
+/* Modal Overlay */
+.modal-overlay {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(0,0,0,0.5);
+    backdrop-filter: blur(4px);
+    z-index: 9999;
+    display: none;
+    align-items: center;
+    justify-content: center;
+}
+
+.modal-overlay.active {
+    display: flex;
+}
+
+.modal-content {
+    max-width: 380px;
+    margin: 20px;
+    background: white;
+    border-radius: 20px;
+    padding: 24px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+    position: relative;
+}
+
+.modal-title {
+    font-size: 20px;
+    font-weight: 700;
+    color: var(--evergreen);
+    margin-bottom: 12px;
+}
+
+.modal-text {
+    font-size: 14px;
+    color: #666;
+    line-height: 1.6;
+    margin-bottom: 24px;
+}
+
+.modal-actions {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.modal-btn {
+    padding: 14px;
+    border: none;
+    border-radius: 12px;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s ease;
+}
+
+.modal-btn.cancel {
+    background: #f0f0f0;
+    color: #666;
+}
+
+.modal-btn.cancel:hover {
+    background: #e0e0e0;
+}
+
+.modal-btn.confirm {
+    background: #f44336;
+    color: white;
+}
+
+.modal-btn.confirm:hover {
+    background: #d32f2f;
+    transform: translateY(-2px);
+    box-shadow: 0 4px 12px rgba(244,67,54,0.3);
+}
+
+/* Floating Navigation - Inherits from style.css */
+
+/* Animations */
+@keyframes fadeInUp {
+    from {
+        opacity: 0;
+        transform: translateY(20px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.stat-card, .menu-item {
+    animation: fadeInUp 0.4s ease-out forwards;
+}
+
+.stat-card:nth-child(1) { animation-delay: 0.1s; }
+.stat-card:nth-child(2) { animation-delay: 0.2s; }
+.stat-card:nth-child(3) { animation-delay: 0.3s; }
+
+.menu-item:nth-child(1) { animation-delay: 0.1s; }
+.menu-item:nth-child(2) { animation-delay: 0.2s; }
+.menu-item:nth-child(3) { animation-delay: 0.3s; }
+.menu-item:nth-child(4) { animation-delay: 0.4s; }
+.menu-item:nth-child(5) { animation-delay: 0.5s; }
+
+/* ============================================================================
+ * ENHANCED MODAL STYLES
+ * ============================================================================ */
+
+/* Modal Container & Layout */
+.modal-large {
+    max-width: 440px;
+    width: 92%;
+    max-height: 88vh;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    animation: modalSlideUp 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@keyframes modalSlideUp {
+    from {
+        opacity: 0;
+        transform: translateY(40px) scale(0.95);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+    }
+}
+
+/* Modal Close Button */
+.modal-close {
+    position: absolute;
+    top: 20px;
+    right: 20px;
+    width: 36px;
+    height: 36px;
+    background: rgba(0,0,0,0.05);
+    border: none;
+    border-radius: 50%;
+    color: #666;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 10;
+}
+
+.modal-close:hover {
+    background: rgba(0,0,0,0.1);
+    transform: rotate(90deg) scale(1.05);
+}
+
+.modal-close:active {
+    transform: rotate(90deg) scale(0.95);
+}
+
+/* Modal Header */
+.modal-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 28px;
+    padding-right: 48px;
+}
+
+.modal-icon {
+    width: 48px;
+    height: 48px;
+    background: linear-gradient(135deg, var(--turf-green), var(--evergreen));
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    box-shadow: 0 4px 12px rgba(35,126,86,0.25);
+}
+
+.modal-icon svg {
+    stroke: white;
+}
+
+.modal-header-text {
+    flex: 1;
+}
+
+.modal-subtitle {
+    font-size: 13px;
+    color: #888;
+    margin-top: 4px;
+    line-height: 1.4;
+}
+
+/* Modal Body & Footer */
+.modal-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0 24px 8px;
+    margin: 0 -24px;
+}
+
+.modal-body::-webkit-scrollbar {
+    width: 6px;
+}
+
+.modal-body::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.modal-body::-webkit-scrollbar-thumb {
+    background: var(--turf-green);
+    border-radius: 3px;
+}
+
+.modal-body::-webkit-scrollbar-thumb:hover {
+    background: var(--evergreen);
+}
+
+.modal-footer {
+    padding-top: 24px;
+    margin-top: 24px;
+    border-top: 1px solid #f0f0f0;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+}
+
+.modal-btn-cancel {
+    background: #f5f5f5;
+    color: #666;
+    border: none;
+    border-radius: 12px;
+    padding: 14px 20px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.modal-btn-cancel:hover {
+    background: #e8e8e8;
+    transform: translateY(-1px);
+}
+
+.modal-btn-primary {
+    background: linear-gradient(135deg, var(--turf-green), var(--evergreen));
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 14px 20px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 4px 12px rgba(35,126,86,0.25);
+}
+
+.modal-btn-primary:hover {
+    box-shadow: 0 6px 16px rgba(35,126,86,0.35);
+    transform: translateY(-2px);
+}
+
+.add-btn {
+    background: linear-gradient(135deg, var(--turf-green), var(--evergreen));
+    color: white;
+    border: none;
+    border-radius: 10px;
+    padding: 10px 18px;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 3px 10px rgba(35,126,86,0.2);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.add-btn:hover {
+    box-shadow: 0 5px 14px rgba(35,126,86,0.3);
+    transform: translateY(-2px);
+}
+
+/* ============================================================================
+ * EDIT PROFILE MODAL - FORM STYLES
+ * ============================================================================ */
+
+.form-group {
+    margin-bottom: 24px;
+}
+
+.form-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #333;
+    margin-bottom: 8px;
+    letter-spacing: 0.2px;
+}
+
+.form-label svg {
+    stroke: var(--turf-green);
+}
+
+.form-input {
+    width: 100%;
+    padding: 14px 16px;
+    border: 2px solid #e8e8e8;
+    border-radius: 12px;
+    font-size: 14px;
+    background: #fafafa;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    font-family: inherit;
+}
+
+.form-input:hover {
+    background: white;
+    border-color: #ddd;
+}
+
+.form-input:focus {
+    outline: none;
+    background: white;
+    border-color: var(--turf-green);
+    box-shadow: 0 0 0 4px rgba(35,126,86,0.1);
+}
+
+/* ============================================================================
+ * SAVED ADDRESSES MODAL - ADDRESS CARDS
+ * ============================================================================ */
+
+.address-list {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+}
+
+.address-card {
+    display: flex;
+    gap: 14px;
+    padding: 16px;
+    background: #fafafa;
+    border-radius: 14px;
+    border: 2px solid #f0f0f0;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.address-card:hover {
+    background: white;
+    border-color: var(--turf-green);
+    box-shadow: 0 4px 16px rgba(35,126,86,0.1);
+    transform: translateY(-2px);
+}
+
+.address-icon {
+    width: 44px;
+    height: 44px;
+    background: linear-gradient(135deg, var(--turf-green), var(--evergreen));
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+
+.address-icon svg {
+    stroke: white;
+}
+
+.address-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.address-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 6px;
+}
+
+.address-type {
+    background: linear-gradient(135deg, var(--turf-green), var(--evergreen));
+    color: white;
+    padding: 4px 10px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.address-type.work {
+    background: linear-gradient(135deg, #2196F3, #1976D2);
+}
+
+.address-type.other {
+    background: linear-gradient(135deg, #9C27B0, #7B1FA2);
+}
+
+.address-default {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: linear-gradient(135deg, var(--golden-fizz), #E6C84F);
+    color: var(--evergreen);
+    padding: 4px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.address-default svg {
+    fill: var(--evergreen);
+    width: 12px;
+    height: 12px;
+}
+
+.address-name {
+    font-weight: 700;
+    font-size: 15px;
+    color: #1a1a1a;
+    margin-bottom: 4px;
+}
+
+.address-details {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    font-size: 13px;
+    color: #666;
+    line-height: 1.5;
+}
+
+.address-details svg {
+    stroke: #999;
+    flex-shrink: 0;
+    margin-top: 2px;
+}
+
+.address-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid #f0f0f0;
+}
+
+.address-edit,
+.address-delete {
+    flex: 1;
+    padding: 10px;
+    border: 2px solid #e8e8e8;
+    background: white;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.address-edit {
+    color: var(--turf-green);
+}
+
+.address-edit:hover {
+    background: rgba(35,126,86,0.05);
+    border-color: var(--turf-green);
+}
+
+.address-delete {
+    color: #f44336;
+}
+
+.address-delete:hover {
+    background: #ffebee;
+    border-color: #f44336;
+}
+
+/* ============================================================================
+ * PAYMENT METHODS MODAL - PAYMENT CARDS & WALLETS
+ * ============================================================================ */
+
+.payment-section {
+    margin-bottom: 24px;
+}
+
+.payment-section:last-child {
+    margin-bottom: 0;
+}
+
+.payment-section-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #666;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    margin-bottom: 12px;
+}
+
+.payment-list {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.payment-card {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 16px;
+    background: #fafafa;
+    border-radius: 14px;
+    border: 2px solid #f0f0f0;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.payment-card:hover {
+    background: white;
+    border-color: var(--turf-green);
+    box-shadow: 0 4px 16px rgba(35,126,86,0.1);
+    transform: translateY(-2px);
+}
+
+.card-icon {
+    width: 52px;
+    height: 36px;
+    background: white;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 2px solid #e8e8e8;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+
+.wallet-icon {
+    width: 44px;
+    height: 44px;
+    background: white;
+    border-radius: 12px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    border: 2px solid #e8e8e8;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+}
+
+.payment-info {
+    flex: 1;
+    min-width: 0;
+}
+
+.payment-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 4px;
+}
+
+.payment-name {
+    font-weight: 700;
+    font-size: 15px;
+    color: #1a1a1a;
+}
+
+.payment-default {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background: linear-gradient(135deg, var(--golden-fizz), #E6C84F);
+    color: var(--evergreen);
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+}
+
+.payment-default svg {
+    fill: var(--evergreen);
+    width: 11px;
+    height: 11px;
+}
+
+.payment-number {
+    font-size: 13px;
+    color: #666;
+    font-family: 'Courier New', monospace;
+    letter-spacing: 0.5px;
+}
+
+.payment-delete {
+    width: 40px;
+    height: 40px;
+    background: white;
+    border: 2px solid #e8e8e8;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    flex-shrink: 0;
+}
+
+.payment-delete:hover {
+    background: #ffebee;
+    border-color: #f44336;
+    transform: scale(1.05);
+}
+
+.payment-delete svg {
+    stroke: #666;
+    transition: stroke 0.2s ease;
+}
+
+.payment-delete:hover svg {
+    stroke: #f44336;
+}
+
+/* ============================================================================
+ * VOUCHERS MODAL - VOUCHER CARDS
+ * ============================================================================ */
+
+.voucher-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.voucher-card {
+    display: flex;
+    gap: 16px;
+    padding: 18px;
+    background: white;
+    border-radius: 16px;
+    border: 2px solid var(--turf-green);
+    position: relative;
+    overflow: hidden;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    box-shadow: 0 2px 12px rgba(35,126,86,0.1);
+}
+
+.voucher-card:hover {
+    box-shadow: 0 6px 24px rgba(35,126,86,0.15);
+    transform: translateY(-3px);
+}
+
+.voucher-card::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    left: -6px;
+    width: 12px;
+    height: 12px;
+    background: #fafafa;
+    border-radius: 50%;
+    transform: translateY(-50%);
+    border: 2px solid var(--turf-green);
+}
+
+.voucher-card::before {
+    content: '';
+    position: absolute;
+    top: 50%;
+    right: -6px;
+    width: 12px;
+    height: 12px;
+    background: #fafafa;
+    border-radius: 50%;
+    transform: translateY(-50%);
+    border: 2px solid var(--turf-green);
+}
+
+.voucher-card.expired {
+    border-color: #ddd;
+    background: #f8f8f8;
+    box-shadow: none;
+}
+
+.voucher-card.expired::after,
+.voucher-card.expired::before {
+    border-color: #ddd;
+}
+
+.voucher-card.expired:hover {
+    transform: none;
+}
+
+.voucher-left {
+    flex-shrink: 0;
+}
+
+.voucher-badge {
+    width: 72px;
+    height: 72px;
+    background: linear-gradient(135deg, var(--turf-green), var(--evergreen));
+    border-radius: 14px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    color: white;
+    text-align: center;
+    padding: 10px;
+    box-shadow: 0 4px 12px rgba(35,126,86,0.25);
+    position: relative;
+}
+
+.voucher-badge svg {
+    stroke: white;
+    margin-bottom: 4px;
+}
+
+.voucher-discount {
+    font-size: 20px;
+    font-weight: 900;
+    line-height: 1;
+}
+
+.voucher-off {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    margin-top: 2px;
+}
+
+.voucher-free {
+    font-size: 16px;
+    font-weight: 900;
+    margin-top: 4px;
+}
+
+.voucher-badge.delivery {
+    background: linear-gradient(135deg, #FF9800, #F57C00);
+}
+
+.voucher-badge.student {
+    background: linear-gradient(135deg, #9C27B0, #7B1FA2);
+}
+
+.voucher-badge.expired-badge {
+    background: linear-gradient(135deg, #999, #777);
+}
+
+.voucher-status {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.5px;
+    margin-top: 6px;
+}
+
+.voucher-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.voucher-title {
+    font-weight: 800;
+    font-size: 16px;
+    margin-bottom: 6px;
+    color: #1a1a1a;
+}
+
+.voucher-desc {
+    font-size: 13px;
+    color: #666;
+    line-height: 1.5;
+    margin-bottom: 12px;
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+}
+
+.voucher-desc svg {
+    flex-shrink: 0;
+    stroke: #999;
+    margin-top: 2px;
+}
+
+.voucher-code-box {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+}
+
+.voucher-code {
+    background: linear-gradient(135deg, var(--golden-fizz), #E6C84F);
+    color: var(--evergreen);
+    padding: 7px 14px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 800;
+    font-family: 'Courier New', monospace;
+    letter-spacing: 0.5px;
+    border: 2px dashed var(--evergreen);
+}
+
+.voucher-code.disabled {
+    background: #e0e0e0;
+    color: #999;
+    border-color: #bbb;
+}
+
+.voucher-copy {
+    width: 32px;
+    height: 32px;
+    background: rgba(35,126,86,0.1);
+    border: none;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+
+.voucher-copy:hover {
+    background: rgba(35,126,86,0.2);
+    transform: scale(1.1);
+}
+
+.voucher-copy svg {
+    stroke: var(--turf-green);
+}
+
+.voucher-expiry {
+    font-size: 12px;
+    color: #999;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.voucher-expiry svg {
+    stroke: #bbb;
+}
+
+.voucher-expiry.expired-date {
+    color: #f44336;
+}
+
+.voucher-expiry.expired-date svg {
+    stroke: #f44336;
+}
+
+.voucher-apply {
+    background: linear-gradient(135deg, var(--turf-green), var(--evergreen));
+    color: white;
+    border: none;
+    border-radius: 12px;
+    padding: 14px 20px;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    align-self: flex-start;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 4px 12px rgba(35,126,86,0.25);
+    flex-shrink: 0;
+}
+
+.voucher-apply:hover {
+    box-shadow: 0 6px 16px rgba(35,126,86,0.35);
+    transform: translateY(-2px);
+}
+
+.voucher-apply:active {
+    transform: translateY(0);
+}
+
+/* ============================================================================
+ * FAVORITES MODAL - RESTAURANT CARDS
+ * ============================================================================ */
+
+.favorites-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+}
+
+.favorite-card {
+    display: flex;
+    gap: 0;
+    background: white;
+    border-radius: 16px;
+    overflow: hidden;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    box-shadow: 0 2px 12px rgba(0,0,0,0.08);
+    border: 2px solid #fafafa;
+}
+
+.favorite-card:hover {
+    box-shadow: 0 8px 24px rgba(0,0,0,0.12);
+    transform: translateY(-4px);
+    border-color: var(--turf-green);
+}
+
+.favorite-image {
+    width: 120px;
+    height: 120px;
+    flex-shrink: 0;
+    position: relative;
+    overflow: hidden;
+}
+
+.favorite-image::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(135deg, rgba(35,126,86,0.15), transparent);
+    pointer-events: none;
+}
+
+.favorite-image img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.favorite-card:hover .favorite-image img {
+    transform: scale(1.1);
+}
+
+.favorite-content {
+    flex: 1;
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 10px;
+}
+
+.favorite-info {
+    flex: 1;
+}
+
+.favorite-name {
+    font-weight: 800;
+    font-size: 17px;
+    margin-bottom: 6px;
+    color: #1a1a1a;
+    letter-spacing: -0.2px;
+}
+
+.favorite-cuisine {
+    font-size: 13px;
+    color: #666;
+    margin-bottom: 10px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.favorite-cuisine svg {
+    stroke: #999;
+    flex-shrink: 0;
+}
+
+.favorite-meta {
+    display: flex;
+    gap: 16px;
+    font-size: 13px;
+    color: #666;
+}
+
+.favorite-rating,
+.favorite-time {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-weight: 600;
+}
+
+.favorite-rating svg {
+    fill: var(--golden-fizz);
+    stroke: none;
+}
+
+.favorite-time svg {
+    stroke: #999;
+}
+
+.favorite-remove {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: 38px;
+    height: 38px;
+    background: rgba(255,255,255,0.95);
+    backdrop-filter: blur(8px);
+    border: 2px solid rgba(244,67,54,0.2);
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 2;
+}
+
+.favorite-remove:hover {
+    background: #f44336;
+    border-color: #f44336;
+    transform: scale(1.15) rotate(10deg);
+}
+
+.favorite-remove svg {
+    width: 20px;
+    height: 20px;
+    fill: #f44336;
+    transition: fill 0.2s ease;
+}
+
+.favorite-remove:hover svg {
+    fill: white;
+}

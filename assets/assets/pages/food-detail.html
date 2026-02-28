@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Food Details - Go Tawi</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="../css/style.css">
+    <link rel="stylesheet" href="../css/food-detail.css">
+    </style>
+</head>
+<body>
+    <div class="food-detail-page">
+        <!-- Food Image with Overlay Buttons -->
+        <div class="food-image-section">
+            <img src="../assets/training/Meat/89.jpg" alt="Grilled Beef Steak" class="food-image">
+            <div class="image-overlay">
+                <button class="back-button" onclick="history.back()">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M19 12H5M12 19l-7-7 7-7"/>
+                    </svg>
+                </button>
+                <button class="favorite-button" onclick="toggleFavorite(this)">
+                    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path>
+                    </svg>
+                </button>
+            </div>
+        </div>
+
+        <!-- Food Content -->
+        <div class="food-content">
+            <!-- Header Info -->
+            <div class="food-header">
+                <h1 class="food-name">Grilled Beef Steak</h1>
+                <div class="food-meta">
+                    <div class="food-rating">
+                        <svg width="16" height="16" viewBox="0 0 24 24" fill="#FFD700" stroke="#FFD700" stroke-width="2">
+                            <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+                        </svg>
+                        4.9
+                    </div>
+                    <span class="reviews-count">(245 reviews)</span>
+                </div>
+                <div class="food-price">₱1,249</div>
+            </div>
+
+            <!-- Description -->
+            <div class="food-description">
+                <h3 class="section-label">Description</h3>
+                <p class="description-text">
+                    Premium quality beef steak grilled to perfection. Served with a side of seasonal vegetables and your choice of sauce. Our signature marinade includes herbs and spices that bring out the natural flavors of the meat.
+                </p>
+            </div>
+
+            <!-- Size Options -->
+            <div class="size-options">
+                <h3 class="section-label">Choose Size</h3>
+                <div class="options-grid">
+                    <div class="option-item" onclick="selectOption(this)">
+                        <div class="option-name">Small</div>
+                        <div class="option-price">6 oz</div>
+                    </div>
+                    <div class="option-item selected" onclick="selectOption(this)">
+                        <div class="option-name">Medium</div>
+                        <div class="option-price">8 oz</div>
+                    </div>
+                    <div class="option-item" onclick="selectOption(this)">
+                        <div class="option-name">Large</div>
+                        <div class="option-price">12 oz</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Add-ons -->
+            <div class="addons-section">
+                <h3 class="section-label">Add-ons</h3>
+                <div class="addon-item">
+                    <div class="addon-info">
+                        <div class="addon-name">Extra Sauce</div>
+                        <div class="addon-price">+₱100</div>
+                    </div>
+                    <div class="addon-checkbox" onclick="toggleAddon(this)"></div>
+                </div>
+                <div class="addon-item">
+                    <div class="addon-info">
+                        <div class="addon-name">Garlic Butter</div>
+                        <div class="addon-price">+₱150</div>
+                    </div>
+                    <div class="addon-checkbox" onclick="toggleAddon(this)"></div>
+                </div>
+                <div class="addon-item">
+                    <div class="addon-info">
+                        <div class="addon-name">Grilled Mushrooms</div>
+                        <div class="addon-price">+₱225</div>
+                    </div>
+                    <div class="addon-checkbox" onclick="toggleAddon(this)"></div>
+                </div>
+                <div class="addon-item">
+                    <div class="addon-info">
+                        <div class="addon-name">Side Salad</div>
+                        <div class="addon-price">+₱250</div>
+                    </div>
+                    <div class="addon-checkbox" onclick="toggleAddon(this)"></div>
+                </div>
+            </div>
+
+            <!-- Special Instructions -->
+            <div class="instructions-section">
+                <h3 class="section-label">Special Instructions</h3>
+                <textarea 
+                    class="instructions-textarea" 
+                    placeholder="Any special requests? (e.g., extra spicy, no onions, well done...)"
+                ></textarea>
+            </div>
+
+            <!-- Nutritional Information -->
+            <div class="nutrition-section">
+                <h3 class="section-label">Nutritional Information</h3>
+                <div class="nutrition-grid">
+                    <div class="nutrition-item">
+                        <div class="nutrition-value">450</div>
+                        <div class="nutrition-label">Calories</div>
+                    </div>
+                    <div class="nutrition-item">
+                        <div class="nutrition-value">35g</div>
+                        <div class="nutrition-label">Protein</div>
+                    </div>
+                    <div class="nutrition-item">
+                        <div class="nutrition-value">12g</div>
+                        <div class="nutrition-label">Carbs</div>
+                    </div>
+                    <div class="nutrition-item">
+                        <div class="nutrition-value">28g</div>
+                        <div class="nutrition-label">Fat</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Allergen Information -->
+            <div class="allergen-section">
+                <h3 class="section-label">Allergen Information</h3>
+                <div class="allergen-tags">
+                    <div class="allergen-tag">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                            <line x1="12" y1="9" x2="12" y2="13"></line>
+                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                        </svg>
+                        Contains Dairy
+                    </div>
+                    <div class="allergen-tag">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+                            <line x1="12" y1="9" x2="12" y2="13"></line>
+                            <line x1="12" y1="17" x2="12.01" y2="17"></line>
+                        </svg>
+                        Contains Soy
+                    </div>
+                </div>
+            </div>
+
+            <!-- Related Items -->
+            <div class="related-section">
+                <h3 class="section-label">You May Also Like</h3>
+                <div class="related-scroll">
+                    <div class="related-item">
+                        <div class="related-image">
+                            <img src="../assets/training/Meat/90.jpg" alt="BBQ Ribs">
+                        </div>
+                        <div class="related-name">BBQ Ribs</div>
+                        <div class="related-price">₱1,149</div>
+                    </div>
+                    <div class="related-item">
+                        <div class="related-image">
+                            <img src="../assets/training/Meat/91.jpg" alt="Lamb Chops">
+                        </div>
+                        <div class="related-name">Lamb Chops</div>
+                        <div class="related-price">₱1,449</div>
+                    </div>
+                    <div class="related-item">
+                        <div class="related-image">
+                            <img src="../assets/training/Seafood/0.jpg" alt="Grilled Salmon">
+                        </div>
+                        <div class="related-name">Grilled Salmon</div>
+                        <div class="related-price">₱1,349</div>
+                    </div>
+                    <div class="related-item">
+                        <div class="related-image">
+                            <img src="../assets/training/Meat/88.jpg" alt="Pork Tenderloin">
+                        </div>
+                        <div class="related-name">Pork Tenderloin</div>
+                        <div class="related-price">₱1,199</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Action Bar -->
+    <div class="bottom-action-bar">
+        <div class="action-content">
+            <!-- Quantity Selector -->
+            <div class="quantity-selector">
+                <button class="qty-button" onclick="decreaseQuantity()">−</button>
+                <div class="qty-value" id="quantity">1</div>
+                <button class="qty-button" onclick="increaseQuantity()">+</button>
+            </div>
+            
+            <!-- Add to Cart Button -->
+            <button class="add-to-cart-button" onclick="addToCart()">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="8" cy="21" r="1"></circle>
+                    <circle cx="19" cy="21" r="1"></circle>
+                    <path d="m2.05 2.05h2l2.66 12.42a2 2 0 0 0 2 1.58h9.78a2 2 0 0 0 1.95-1.57l1.65-7.43h-15.12"></path>
+                </svg>
+                <span class="cart-total" id="cartTotal">₱1,249</span>
+            </button>
+        </div>
+    </div>
+
+    <script>
+        let quantity = 1;
+        const basePrice = 1249;
+        let addonsTotal = 0;
+
+        function toggleFavorite(button) {
+            button.classList.toggle('active');
+        }
+
+        function selectOption(element) {
+            // Remove selected class from all options
+            const options = element.parentElement.querySelectorAll('.option-item');
+            options.forEach(opt => opt.classList.remove('selected'));
+            // Add selected class to clicked option
+            element.classList.add('selected');
+            updateTotal();
+        }
+
+        function toggleAddon(checkbox) {
+            checkbox.classList.toggle('checked');
+            
+            // Get addon price
+            const priceText = checkbox.parentElement.querySelector('.addon-price').textContent;
+            const price = parseFloat(priceText.replace(/[^0-9.]/g, ''));
+            
+            if (checkbox.classList.contains('checked')) {
+                addonsTotal += price;
+            } else {
+                addonsTotal -= price;
+            }
+            
+            updateTotal();
+        }
+
+        function increaseQuantity() {
+            quantity++;
+            document.getElementById('quantity').textContent = quantity;
+            updateTotal();
+        }
+
+        function decreaseQuantity() {
+            if (quantity > 1) {
+                quantity--;
+                document.getElementById('quantity').textContent = quantity;
+                updateTotal();
+            }
+        }
+
+        function updateTotal() {
+            const total = (basePrice + addonsTotal) * quantity;
+            document.getElementById('cartTotal').textContent = `₱${total.toLocaleString('en-PH')}`;
+        }
+
+        function addToCart() {
+            // Get selected options
+            const selectedSize = document.querySelector('.option-item.selected .option-name').textContent;
+            const selectedAddons = Array.from(document.querySelectorAll('.addon-checkbox.checked')).map(
+                checkbox => checkbox.parentElement.querySelector('.addon-name').textContent
+            );
+            const specialInstructions = document.querySelector('.instructions-textarea').value;
+            
+            // Create cart item object
+            const cartItem = {
+                name: 'Grilled Beef Steak',
+                size: selectedSize,
+                addons: selectedAddons,
+                instructions: specialInstructions,
+                quantity: quantity,
+                total: (basePrice + addonsTotal) * quantity
+            };
+            
+            console.log('Adding to cart:', cartItem);
+            
+            // Show success message
+            alert(`Added ${quantity}x Grilled Beef Steak to cart!\nTotal: ₱${cartItem.total.toLocaleString('en-PH')}`);
+            
+            // Here you would typically update the cart state and navigate
+            // For now, we'll just go back
+            // history.back();
+        }
+    </script>
+
+    <!-- Floating Navigation -->
+    <nav class="floating-nav">
+        <div class="nav-item" onclick="window.location.href='../index.html'">
+            <span class="nav-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+                    <polyline points="9,22 9,12 15,12 15,22"></polyline>
+                </svg>
+            </span>
+            <span class="nav-label">Home</span>
+        </div>
+        <div class="nav-item" onclick="window.location.href='order-tracking.html'">
+            <span class="nav-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14,2 14,8 20,8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                    <polyline points="10,9 9,9 8,9"></polyline>
+                </svg>
+            </span>
+            <span class="nav-label">Orders</span>
+        </div>
+        <div class="nav-item" onclick="window.location.href='ride-tracking.html'">
+            <span class="nav-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M8 6v6h8V6"></path>
+                    <path d="M4 12h16l-2-6H6l-2 6z"></path>
+                    <circle cx="7" cy="18" r="2"></circle>
+                    <circle cx="17" cy="18" r="2"></circle>
+                    <path d="M5 16h3m5 0h7"></path>
+                </svg>
+            </span>
+            <span class="nav-label">Rides</span>
+        </div>
+        <div class="nav-item" onclick="window.location.href='profile.html'">
+            <span class="nav-icon">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+                    <circle cx="12" cy="7" r="4"></circle>
+                </svg>
+            </span>
+            <span class="nav-label">Profile</span>
+        </div>
+    </nav>
+</body>
+</html>
