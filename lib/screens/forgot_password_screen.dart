@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../constants/app_colors.dart';
+import '../constants/app_routes.dart';
+import '../providers/user_provider.dart';
 
 class ForgotPasswordScreen extends StatefulWidget {
   const ForgotPasswordScreen({super.key});
@@ -15,6 +18,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
   final _emailController = TextEditingController();
   bool _emailSent = false;
   String? _errorMessage;
+  bool _isLoading = false;
 
   late AnimationController _slideController;
   late Animation<Offset> _slideAnimation;
@@ -44,17 +48,44 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
     super.dispose();
   }
 
-  void _handleResetPassword() {
+  Future<void> _handleResetPassword() async {
     if (_formKey.currentState!.validate()) {
       setState(() {
-        _emailSent = true;
+        _isLoading = true;
+        _errorMessage = null;
       });
-      // Auto redirect after 4 seconds
-      Future.delayed(const Duration(seconds: 4), () {
-        if (mounted) {
-          Navigator.of(context).pushReplacementNamed('/login');
+
+      try {
+        final success = await context.read<UserProvider>().resetPassword(
+          _emailController.text.trim(),
+        );
+
+        if (!mounted) return;
+
+        if (success) {
+          setState(() {
+            _emailSent = true;
+            _isLoading = false;
+          });
+          // Auto redirect after 4 seconds
+          Future.delayed(const Duration(seconds: 4), () {
+            if (mounted) {
+              Navigator.of(context).pushReplacementNamed(AppRoutes.login);
+            }
+          });
+        } else {
+          setState(() {
+            _errorMessage = context.read<UserProvider>().error ?? 'Failed to send reset email.';
+            _isLoading = false;
+          });
         }
-      });
+      } catch (e) {
+        if (!mounted) return;
+        setState(() {
+          _errorMessage = 'An error occurred. Please try again.';
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -371,18 +402,28 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
     return SizedBox(
       width: double.infinity,
       child: ElevatedButton(
-        onPressed: _handleResetPassword,
+        onPressed: _isLoading ? null : _handleResetPassword,
         style: ElevatedButton.styleFrom(
           backgroundColor: AppColors.turfGreen,
           foregroundColor: Colors.white,
+          disabledBackgroundColor: AppColors.turfGreen.withValues(alpha: 0.5),
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           elevation: 0,
         ),
-        child: Text(
-          'Send Reset Link',
-          style: GoogleFonts.montserrat(fontSize: 16, fontWeight: FontWeight.w600),
-        ),
+        child: _isLoading
+            ? const SizedBox(
+                height: 20,
+                width: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              )
+            : Text(
+                'Send Reset Link',
+                style: GoogleFonts.montserrat(fontSize: 16, fontWeight: FontWeight.w600),
+              ),
       ),
     );
   }
@@ -437,7 +478,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen>
           style: GoogleFonts.montserrat(fontSize: 14, color: const Color(0xFF666666)),
         ),
         GestureDetector(
-          onTap: () => Navigator.of(context).pushNamed('/login'),
+          onTap: () => Navigator.of(context).pushNamed(AppRoutes.login),
           child: Text(
             'Sign In',
             style: GoogleFonts.montserrat(

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 class RouteInfo {
   final List<LatLng> polylinePoints;
@@ -25,7 +26,7 @@ class RoutingService {
 
   // OpenRouteService API - Free tier: 2000 requests/day
   // Get your free API key at: https://openrouteservice.org/dev/#/signup
-  static const String _apiKey = 'eyJvcmciOiI1YjNjZTM1OTc4NTExMTAwMDFjZjYyNDgiLCJpZCI6ImNkNzMxOWJiNWYzZjRmZmQ5NTgwZjVjM2Y0MzljODgxIiwiaCI6Im11cm11cjY0In0=';
+  static String get _apiKey => dotenv.env['ORS_API_KEY'] ?? '';
   static const String _baseUrl = 'https://api.openrouteservice.org/v2';
 
   /// Get route between two points

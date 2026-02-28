@@ -53,7 +53,8 @@ class OrderRepository {
           .select('''
             *,
             restaurants!orders_restaurant_id_fkey(restaurant_name),
-            riders!orders_rider_id_fkey(first_name, last_name, phone)
+            riders!orders_rider_id_fkey(first_name, last_name, phone),
+            order_items(*)
           ''')
           .eq('id', orderId)
           .eq('user_id', user.id)
@@ -68,6 +69,10 @@ class OrderRepository {
       if (response['riders'] != null) {
         orderJson['rider_name'] = '${response['riders']['first_name']} ${response['riders']['last_name']}';
         orderJson['rider_phone'] = response['riders']['phone'];
+      }
+
+      if (response['order_items'] != null) {
+        orderJson['items'] = response['order_items'];
       }
 
       return OrderModel.fromJson(orderJson);

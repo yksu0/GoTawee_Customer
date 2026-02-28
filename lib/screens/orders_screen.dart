@@ -1,28 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import '../constants/app_colors.dart';
+import '../constants/app_routes.dart';
+import '../models/order_model.dart';
+import '../repositories/order_repository.dart';
 import '../widgets/skeleton_loader.dart';
-import '../widgets/cached_image.dart';
-
-class Order {
-  final String id;
-  final String date;
-  final String restaurantName;
-  final String restaurantImage;
-  final int itemCount;
-  final double total;
-  final String status; // 'in-progress', 'completed', 'cancelled'
-
-  Order({
-    required this.id,
-    required this.date,
-    required this.restaurantName,
-    required this.restaurantImage,
-    required this.itemCount,
-    required this.total,
-    required this.status,
-  });
-}
 
 class OrdersScreen extends StatefulWidget {
   const OrdersScreen({super.key});
@@ -32,8 +14,11 @@ class OrdersScreen extends StatefulWidget {
 }
 
 class _OrdersScreenState extends State<OrdersScreen> {
+  final OrderRepository _orderRepo = OrderRepository();
   String selectedTab = 'all';
   bool _isLoading = true;
+  String? _error;
+  List<OrderModel> _orders = [];
 
   @override
   void initState() {
@@ -42,69 +27,72 @@ class _OrdersScreenState extends State<OrdersScreen> {
   }
 
   Future<void> _loadOrders() async {
-    // Simulate API call
-    await Future.delayed(const Duration(milliseconds: 1500));
-    if (mounted) {
-      setState(() => _isLoading = false);
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+    try {
+      final orders = await _orderRepo.getUserOrders();
+      if (mounted) {
+        setState(() {
+          _orders = orders;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _isLoading = false;
+        });
+      }
     }
   }
 
-  final List<Order> orders = [
-    Order(
-      id: '#GO-2412-0158',
-      date: 'Today, 2:15 PM',
-      restaurantName: 'Golden Spoon Restaurant',
-      restaurantImage: 'assets/assets/training/Rice/0.jpg',
-      itemCount: 2,
-      total: 607,
-      status: 'in-progress',
-    ),
-    Order(
-      id: '#GO-2412-0142',
-      date: 'Dec 8, 7:30 PM',
-      restaurantName: 'Bistro Manila',
-      restaurantImage: 'assets/assets/training/Bread/12.jpg',
-      itemCount: 3,
-      total: 845,
-      status: 'completed',
-    ),
-    Order(
-      id: '#GO-2412-0128',
-      date: 'Dec 7, 12:15 PM',
-      restaurantName: 'Pasta Paradise',
-      restaurantImage: 'assets/assets/training/Noodles-Pasta/88.jpg',
-      itemCount: 1,
-      total: 325,
-      status: 'completed',
-    ),
-    Order(
-      id: '#GO-2412-0115',
-      date: 'Dec 6, 6:45 PM',
-      restaurantName: 'Burger Palace',
-      restaurantImage: 'assets/assets/training/Fried food/78.jpg',
-      itemCount: 4,
-      total: 1246,
-      status: 'completed',
-    ),
-    Order(
-      id: '#GO-2412-0098',
-      date: 'Dec 5, 8:20 PM',
-      restaurantName: 'Taco Corner',
-      restaurantImage: 'assets/assets/training/Meat/125.jpg',
-      itemCount: 2,
-      total: 518,
-      status: 'cancelled',
-    ),
-  ];
-
-  List<Order> get filteredOrders {
-    if (selectedTab == 'all') return orders;
-    return orders.where((o) => o.status == selectedTab).toList();
+  List<OrderModel> get filteredOrders {
+    if (selectedTab == 'all') return _orders;
+    if (selectedTab == 'in-progress') {
+      return _orders.where((o) => o.isActive).toList();
+    }
+    if (selectedTab == 'completed') {
+      return _orders.where((o) => o.isCompleted).toList();
+    }
+    if (selectedTab == 'cancelled') {
+      return _orders.where((o) => o.isCancelled).toList();
+    }
+    return _orders;
   }
 
-  int getCount(String status) {
-    if (status == 'all') return orders.length;
-    return orders.where((o) => o.status == status).length;
+  int getCount(String tabKey) {
+    if (tabKey == 'all') return _orders.length;
+    if (tabKey == 'in-progress') return _orders.where((o) => o.isActive).length;
+    if (tabKey == 'completed') return _orders.where((o) => o.isCompleted).length;
+    if (tabKey == 'cancelled') return _orders.where((o) => o.isCancelled).length;
+    return 0;
+  }
+
+  String _formatDate(DateTime date) {
+    final now = DateTime.now();
+    final diff = now.difference(date);
+    final hour = date.hour > 12 ? date.hour - 12 : (date.hour == 0 ? 12 : date.hour);
+    final amPm = date.hour >= 12 ? 'PM' : 'AM';
+    final min = date.minute.toString().padLeft(2, '0');
+    final time = '$hour:$min $amPm';
+
+    if (diff.inDays == 0) {
+      return 'Today, $time';
+    } else if (diff.inDays == 1) {
+      return 'Yesterday, $time';
+    }
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${months[date.month - 1]} ${date.day}, $time';
+  }
+
+  String _generateOrderNumber(OrderModel order) {
+    // Use last 4 chars of uuid to create a short order number
+    final shortId = order.id.replaceAll('-', '').substring(0, 4).toUpperCase();
+    final month = order.createdAt.month.toString().padLeft(2, '0');
+    return '#GO-$month-$shortId';
   }
 
   @override
@@ -123,9 +111,15 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 Expanded(
                   child: _isLoading
                       ? _buildLoadingSkeleton()
-                      : filteredOrders.isEmpty
-                          ? _buildEmptyState()
-                          : _buildOrdersList(),
+                      : _error != null
+                          ? _buildErrorState()
+                          : filteredOrders.isEmpty
+                              ? _buildEmptyState()
+                              : RefreshIndicator(
+                                  onRefresh: _loadOrders,
+                                  color: AppColors.turfGreen,
+                                  child: _buildOrdersList(),
+                                ),
                 ),
               ],
             ),
@@ -237,7 +231,9 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: isSelected ? Colors.white.withValues(alpha: 0.2) : AppColors.turfGreen.withValues(alpha: 0.1),
+                      color: isSelected
+                          ? Colors.white.withValues(alpha: 0.2)
+                          : AppColors.turfGreen.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: Text(
@@ -268,11 +264,15 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
   }
 
-  Widget _buildOrderCard(Order order) {
+  Widget _buildOrderCard(OrderModel order) {
     return GestureDetector(
       onTap: () {
-        if (order.status == 'in-progress') {
-          Navigator.pushNamed(context, '/order-tracking');
+        if (order.isActive) {
+          Navigator.pushNamed(
+            context,
+            AppRoutes.orderTracking,
+            arguments: {'orderId': order.id},
+          );
         }
       },
       child: Container(
@@ -294,7 +294,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      order.id,
+                      _generateOrderNumber(order),
                       style: GoogleFonts.montserrat(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
@@ -302,7 +302,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       ),
                     ),
                     Text(
-                      order.date,
+                      _formatDate(order.createdAt),
                       style: GoogleFonts.montserrat(
                         fontSize: 12,
                         color: const Color(0xFF999999),
@@ -316,11 +316,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
             const SizedBox(height: 12),
             Row(
               children: [
-                CachedImage(
-                  imagePath: order.restaurantImage,
+                Container(
                   width: 50,
                   height: 50,
-                  borderRadius: 10,
+                  decoration: BoxDecoration(
+                    color: AppColors.turfGreen.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(Icons.restaurant, color: AppColors.turfGreen),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -328,7 +331,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        order.restaurantName,
+                        order.restaurantName ?? 'Restaurant',
                         style: GoogleFonts.montserrat(
                           fontSize: 14,
                           fontWeight: FontWeight.w500,
@@ -336,7 +339,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         ),
                       ),
                       Text(
-                        '${order.itemCount} items',
+                        order.orderType == 'delivery' ? 'Delivery' : 'Pickup',
                         style: GoogleFonts.montserrat(
                           fontSize: 12,
                           color: const Color(0xFF999999),
@@ -352,7 +355,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '₱${order.total.toStringAsFixed(0)}',
+                  '₱${order.totalAmount.toStringAsFixed(0)}',
                   style: GoogleFonts.montserrat(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -361,16 +364,20 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 ),
                 Row(
                   children: [
-                    if (order.status == 'in-progress')
+                    if (order.isActive)
                       _buildActionButton('Track Order', true, () {
-                        Navigator.pushNamed(context, '/order-tracking');
+                        Navigator.pushNamed(
+                          context,
+                          AppRoutes.orderTracking,
+                          arguments: {'orderId': order.id},
+                        );
                       }),
-                    if (order.status == 'completed') ...[
+                    if (order.isCompleted) ...[
                       _buildActionButton('Reorder', false, () {}),
                       const SizedBox(width: 8),
                       _buildActionButton('Rate', false, () {}),
                     ],
-                    if (order.status == 'cancelled')
+                    if (order.isCancelled)
                       _buildActionButton('Reorder', false, () {}),
                   ],
                 ),
@@ -388,12 +395,32 @@ class _OrdersScreenState extends State<OrdersScreen> {
     String label;
 
     switch (status) {
-      case 'in-progress':
+      case 'pending':
         bgColor = AppColors.amberFlame.withValues(alpha: 0.15);
         textColor = const Color(0xFFD4A017);
-        label = 'In Progress';
+        label = 'Pending';
         break;
-      case 'completed':
+      case 'accepted':
+        bgColor = AppColors.amberFlame.withValues(alpha: 0.15);
+        textColor = const Color(0xFFD4A017);
+        label = 'Accepted';
+        break;
+      case 'preparing':
+        bgColor = AppColors.amberFlame.withValues(alpha: 0.15);
+        textColor = const Color(0xFFD4A017);
+        label = 'Preparing';
+        break;
+      case 'ready':
+        bgColor = AppColors.amberFlame.withValues(alpha: 0.15);
+        textColor = const Color(0xFFD4A017);
+        label = 'Ready';
+        break;
+      case 'picked_up':
+        bgColor = AppColors.amberFlame.withValues(alpha: 0.15);
+        textColor = const Color(0xFFD4A017);
+        label = 'On the Way';
+        break;
+      case 'delivered':
         bgColor = AppColors.turfGreen.withValues(alpha: 0.15);
         textColor = AppColors.turfGreen;
         label = 'Delivered';
@@ -450,6 +477,63 @@ class _OrdersScreenState extends State<OrdersScreen> {
     );
   }
 
+  Widget _buildErrorState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 100,
+            height: 100,
+            decoration: BoxDecoration(
+              color: Colors.red.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.error_outline, size: 50, color: Colors.red),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            'Something went wrong',
+            style: GoogleFonts.montserrat(
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+              color: AppColors.evergreen,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 32),
+            child: Text(
+              'Could not load your orders.\nPlease try again.',
+              textAlign: TextAlign.center,
+              style: GoogleFonts.montserrat(
+                fontSize: 14,
+                color: const Color(0xFF666666),
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          ElevatedButton(
+            onPressed: _loadOrders,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.turfGreen,
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+            ),
+            child: Text(
+              'Retry',
+              style: GoogleFonts.montserrat(
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildEmptyState() {
     return Center(
       child: Column(
@@ -484,7 +568,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ),
           const SizedBox(height: 24),
           ElevatedButton(
-            onPressed: () => Navigator.pushNamed(context, '/home'),
+            onPressed: () => Navigator.pushNamed(context, AppRoutes.home),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.turfGreen,
               padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),

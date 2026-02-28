@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'dart:async';
 import '../constants/app_colors.dart';
+import '../models/order_model.dart';
+import '../repositories/order_repository.dart';
+import '../providers/user_provider.dart';
+import 'package:provider/provider.dart';
 
 class OrderTrackingScreen extends StatefulWidget {
   const OrderTrackingScreen({super.key});
@@ -11,33 +15,116 @@ class OrderTrackingScreen extends StatefulWidget {
 }
 
 class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
-  int currentStep = 1; // 0: placed, 1: preparing, 2: on-the-way, 3: delivered
-  Timer? _timer;
+  final OrderRepository _orderRepo = OrderRepository();
+  OrderModel? _order;
+  bool _isLoading = true;
+  String? _error;
+  StreamSubscription? _subscription;
 
-  final List<Map<String, dynamic>> steps = [
-    {'title': 'Order Placed', 'time': 'Today, 2:15 PM', 'icon': Icons.receipt_long},
-    {'title': 'Preparing Food', 'time': 'In progress...', 'icon': Icons.restaurant},
-    {'title': 'On the Way', 'time': 'Estimated 2:40 PM', 'icon': Icons.delivery_dining},
-    {'title': 'Delivered', 'time': 'Estimated 2:45 PM', 'icon': Icons.home},
+  final List<Map<String, dynamic>> _statusSteps = [
+    {'key': 'pending', 'title': 'Order Placed', 'icon': Icons.receipt_long},
+    {'key': 'preparing', 'title': 'Preparing Food', 'icon': Icons.restaurant},
+    {'key': 'picked_up', 'title': 'On the Way', 'icon': Icons.delivery_dining},
+    {'key': 'delivered', 'title': 'Delivered', 'icon': Icons.home},
   ];
 
   @override
   void initState() {
     super.initState();
-    // Simulate order progress
-    _timer = Timer.periodic(const Duration(seconds: 5), (timer) {
-      if (currentStep < 3) {
-        setState(() => currentStep++);
-      } else {
-        timer.cancel();
-      }
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadOrder();
     });
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
+    _subscription?.cancel();
     super.dispose();
+  }
+
+  String? get _orderId {
+    final args = ModalRoute.of(context)?.settings.arguments as Map<String, dynamic>?;
+    return args?['orderId'] as String?;
+  }
+
+  Future<void> _loadOrder() async {
+    final orderId = _orderId;
+    if (orderId == null) {
+      setState(() {
+        _error = 'No order ID provided';
+        _isLoading = false;
+      });
+      return;
+    }
+
+    try {
+      final order = await _orderRepo.getOrderById(orderId);
+      if (mounted) {
+        setState(() {
+          _order = order;
+          _isLoading = false;
+        });
+        // Subscribe to real-time updates
+        _subscribeToUpdates(orderId);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  void _subscribeToUpdates(String orderId) {
+    _subscription?.cancel();
+    _subscription = _orderRepo.subscribeToOrder(orderId).listen(
+      (updatedOrder) {
+        if (mounted) {
+          setState(() => _order = updatedOrder);
+        }
+      },
+      onError: (e) {
+        // Silently ignore stream errors — the initial fetch data is still shown
+      },
+    );
+  }
+
+  int get _currentStepIndex {
+    if (_order == null) return 0;
+    switch (_order!.status) {
+      case 'pending':
+        return 0;
+      case 'accepted':
+        return 0; // still in "order placed" phase
+      case 'preparing':
+        return 1;
+      case 'ready':
+        return 2;
+      case 'picked_up':
+        return 2;
+      case 'delivered':
+        return 3;
+      case 'cancelled':
+        return -1;
+      default:
+        return 0;
+    }
+  }
+
+  String _generateOrderNumber() {
+    if (_order == null) return '#GO-0000';
+    final shortId = _order!.id.replaceAll('-', '').substring(0, 4).toUpperCase();
+    final month = _order!.createdAt.month.toString().padLeft(2, '0');
+    return '#GO-$month-$shortId';
+  }
+
+  String _formatTime(DateTime date) {
+    final hour = date.hour > 12 ? date.hour - 12 : (date.hour == 0 ? 12 : date.hour);
+    final amPm = date.hour >= 12 ? 'PM' : 'AM';
+    final min = date.minute.toString().padLeft(2, '0');
+    return '$hour:$min $amPm';
   }
 
   @override
@@ -48,24 +135,38 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         children: [
           _buildBackgroundShapes(),
           SafeArea(
-            child: SingleChildScrollView(
-              child: Column(
-                children: [
-                  _buildHeader(),
-                  _buildStatusSection(),
-                  _buildTimeline(),
-                  if (currentStep >= 2) ...[
-                    const SizedBox(height: 16),
-                    _buildMapSection(),
-                    _buildDriverSection(),
-                  ],
-                  _buildOrderDetails(),
-                  _buildDeliveryAddress(),
-                  _buildSupportSection(),
-                  const SizedBox(height: 100),
-                ],
-              ),
-            ),
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator(color: AppColors.turfGreen))
+                : _error != null
+                    ? _buildErrorState()
+                    : _order == null
+                        ? _buildErrorState()
+                        : RefreshIndicator(
+                            color: AppColors.turfGreen,
+                            onRefresh: _loadOrder,
+                            child: SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              child: Column(
+                                children: [
+                                  _buildHeader(),
+                                  _buildStatusSection(),
+                                  if (_order!.isCancelled)
+                                    _buildCancelledInfo()
+                                  else
+                                    _buildTimeline(),
+                                  if (_currentStepIndex >= 2 && !_order!.isCancelled) ...[
+                                    const SizedBox(height: 16),
+                                    _buildMapSection(),
+                                    if (_order!.riderName != null) _buildDriverSection(),
+                                  ],
+                                  _buildOrderDetails(),
+                                  _buildDeliveryAddress(),
+                                  _buildSupportSection(),
+                                  const SizedBox(height: 100),
+                                ],
+                              ),
+                            ),
+                          ),
           ),
         ],
       ),
@@ -100,6 +201,78 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           ),
         ),
       ],
+    );
+  }
+
+  Widget _buildErrorState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            width: 100,
+            height: 100,
+            decoration: BoxDecoration(
+              color: Colors.red.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.error_outline, size: 50, color: Colors.red),
+          ),
+          const SizedBox(height: 24),
+          Text(
+            'Order Not Found',
+            style: GoogleFonts.montserrat(
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+              color: AppColors.evergreen,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _error ?? 'Could not load order details.',
+            textAlign: TextAlign.center,
+            style: GoogleFonts.montserrat(fontSize: 14, color: const Color(0xFF666666)),
+          ),
+          const SizedBox(height: 24),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              OutlinedButton(
+                onPressed: () => Navigator.pop(context),
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  side: const BorderSide(color: AppColors.turfGreen),
+                ),
+                child: Text(
+                  'Go Back',
+                  style: GoogleFonts.montserrat(fontSize: 16, fontWeight: FontWeight.w600, color: AppColors.turfGreen),
+                ),
+              ),
+              const SizedBox(width: 12),
+              ElevatedButton.icon(
+                onPressed: () {
+                  setState(() {
+                    _isLoading = true;
+                    _error = null;
+                  });
+                  _loadOrder();
+                },
+                icon: const Icon(Icons.refresh, size: 18),
+                label: Text(
+                  'Retry',
+                  style: GoogleFonts.montserrat(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.white),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.turfGreen,
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -149,13 +322,10 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           const SizedBox(height: 20),
           Text(
             'Order Number',
-            style: GoogleFonts.montserrat(
-              fontSize: 14,
-              color: const Color(0xFF666666),
-            ),
+            style: GoogleFonts.montserrat(fontSize: 14, color: const Color(0xFF666666)),
           ),
           Text(
-            '#GO-2412-0158',
+            _generateOrderNumber(),
             style: GoogleFonts.montserrat(
               fontSize: 24,
               fontWeight: FontWeight.w700,
@@ -179,13 +349,10 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   children: [
                     Text(
                       'Estimated Delivery',
-                      style: GoogleFonts.montserrat(
-                        fontSize: 11,
-                        color: const Color(0xFF666666),
-                      ),
+                      style: GoogleFonts.montserrat(fontSize: 11, color: const Color(0xFF666666)),
                     ),
                     Text(
-                      '25-30 minutes',
+                      _order!.estimatedDeliveryTime ?? '25-30 minutes',
                       style: GoogleFonts.montserrat(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
@@ -223,7 +390,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
-                colors: [AppColors.turfGreen, AppColors.turfGreen.withValues(alpha: 0.7)],
+                colors: _order!.isCancelled
+                    ? [Colors.red, Colors.red.withValues(alpha: 0.7)]
+                    : [AppColors.turfGreen, AppColors.turfGreen.withValues(alpha: 0.7)],
               ),
               shape: BoxShape.circle,
             ),
@@ -242,10 +411,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           Text(
             statusInfo['subtitle'] as String,
             textAlign: TextAlign.center,
-            style: GoogleFonts.montserrat(
-              fontSize: 14,
-              color: const Color(0xFF666666),
-            ),
+            style: GoogleFonts.montserrat(fontSize: 14, color: const Color(0xFF666666)),
           ),
         ],
       ),
@@ -253,41 +419,61 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   }
 
   Map<String, dynamic> _getStatusInfo() {
-    switch (currentStep) {
-      case 0:
-        return {
-          'icon': Icons.receipt_long,
-          'title': 'Order Confirmed',
-          'subtitle': 'Your order has been received by the restaurant',
-        };
-      case 1:
-        return {
-          'icon': Icons.restaurant,
-          'title': 'Preparing Your Order',
-          'subtitle': 'The restaurant is carefully preparing your food',
-        };
-      case 2:
-        return {
-          'icon': Icons.delivery_dining,
-          'title': 'On the Way',
-          'subtitle': 'Your rider is heading to your location',
-        };
-      case 3:
-        return {
-          'icon': Icons.check_circle,
-          'title': 'Delivered!',
-          'subtitle': 'Your order has been delivered. Enjoy your meal!',
-        };
+    if (_order == null) {
+      return {'icon': Icons.hourglass_empty, 'title': 'Loading...', 'subtitle': 'Please wait'};
+    }
+    switch (_order!.status) {
+      case 'pending':
+        return {'icon': Icons.receipt_long, 'title': 'Order Placed', 'subtitle': 'Waiting for restaurant to accept your order'};
+      case 'accepted':
+        return {'icon': Icons.check_circle, 'title': 'Order Accepted', 'subtitle': 'The restaurant has accepted your order'};
+      case 'preparing':
+        return {'icon': Icons.restaurant, 'title': 'Preparing Your Order', 'subtitle': 'The restaurant is carefully preparing your food'};
+      case 'ready':
+        return {'icon': Icons.check_circle, 'title': 'Ready for Pickup', 'subtitle': 'Your order is ready and waiting for a rider'};
+      case 'picked_up':
+        return {'icon': Icons.delivery_dining, 'title': 'On the Way', 'subtitle': 'Your rider is heading to your location'};
+      case 'delivered':
+        return {'icon': Icons.check_circle, 'title': 'Delivered!', 'subtitle': 'Your order has been delivered. Enjoy your meal!'};
+      case 'cancelled':
+        return {'icon': Icons.cancel, 'title': 'Cancelled', 'subtitle': _order!.cancellationReason ?? 'This order was cancelled'};
       default:
-        return {
-          'icon': Icons.hourglass_empty,
-          'title': 'Processing',
-          'subtitle': 'Please wait...',
-        };
+        return {'icon': Icons.hourglass_empty, 'title': 'Processing', 'subtitle': 'Please wait...'};
     }
   }
 
+  Widget _buildCancelledInfo() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.red.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.red.withValues(alpha: 0.2)),
+      ),
+      child: Column(
+        children: [
+          const Icon(Icons.cancel_outlined, size: 40, color: Colors.red),
+          const SizedBox(height: 12),
+          Text(
+            'Order Cancelled',
+            style: GoogleFonts.montserrat(fontSize: 16, fontWeight: FontWeight.w600, color: Colors.red),
+          ),
+          if (_order!.cancellationReason != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              _order!.cancellationReason!,
+              textAlign: TextAlign.center,
+              style: GoogleFonts.montserrat(fontSize: 13, color: const Color(0xFF666666)),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   Widget _buildTimeline() {
+    final step = _currentStepIndex;
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(20),
@@ -299,11 +485,27 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         ],
       ),
       child: Column(
-        children: List.generate(steps.length, (index) {
-          final step = steps[index];
-          final isCompleted = index < currentStep;
-          final isActive = index == currentStep;
-          final isLast = index == steps.length - 1;
+        children: List.generate(_statusSteps.length, (index) {
+          final s = _statusSteps[index];
+          final isCompleted = index < step;
+          final isActive = index == step;
+          final isLast = index == _statusSteps.length - 1;
+
+          // Determine the time string for each step
+          String timeStr = '';
+          if (isCompleted || isActive) {
+            if (index == 0 && _order != null) {
+              timeStr = _formatTime(_order!.createdAt);
+            } else if (index == 1 && _order?.preparingAt != null) {
+              timeStr = _formatTime(_order!.preparingAt!);
+            } else if (index == 2 && _order?.pickedUpAt != null) {
+              timeStr = _formatTime(_order!.pickedUpAt!);
+            } else if (index == 3 && _order?.deliveredAt != null) {
+              timeStr = _formatTime(_order!.deliveredAt!);
+            } else if (isActive) {
+              timeStr = 'In progress...';
+            }
+          }
 
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -314,13 +516,11 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     width: 32,
                     height: 32,
                     decoration: BoxDecoration(
-                      color: isCompleted || isActive
-                          ? AppColors.turfGreen
-                          : const Color(0xFFE0E0E0),
+                      color: isCompleted || isActive ? AppColors.turfGreen : const Color(0xFFE0E0E0),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
-                      isCompleted ? Icons.check : step['icon'] as IconData,
+                      isCompleted ? Icons.check : s['icon'] as IconData,
                       size: 16,
                       color: isCompleted || isActive ? Colors.white : const Color(0xFF999999),
                     ),
@@ -341,22 +541,21 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        step['title'] as String,
+                        s['title'] as String,
                         style: GoogleFonts.montserrat(
                           fontSize: 14,
                           fontWeight: FontWeight.w600,
-                          color: isCompleted || isActive
-                              ? AppColors.evergreen
-                              : const Color(0xFF999999),
+                          color: isCompleted || isActive ? AppColors.evergreen : const Color(0xFF999999),
                         ),
                       ),
-                      Text(
-                        isActive ? 'In progress...' : step['time'] as String,
-                        style: GoogleFonts.montserrat(
-                          fontSize: 12,
-                          color: isActive ? AppColors.turfGreen : const Color(0xFF999999),
+                      if (timeStr.isNotEmpty)
+                        Text(
+                          timeStr,
+                          style: GoogleFonts.montserrat(
+                            fontSize: 12,
+                            color: isActive ? AppColors.turfGreen : const Color(0xFF999999),
+                          ),
                         ),
-                      ),
                     ],
                   ),
                 ),
@@ -382,16 +581,10 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
         borderRadius: BorderRadius.circular(16),
         child: Stack(
           children: [
-            Image.asset(
-              'assets/assets/map-tracking.png',
-              width: double.infinity,
-              height: 180,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => Container(
-                color: Colors.grey[200],
-                child: const Center(
-                  child: Icon(Icons.map, size: 48, color: Colors.grey),
-                ),
+            Container(
+              color: Colors.grey[200],
+              child: const Center(
+                child: Icon(Icons.map, size: 48, color: Colors.grey),
               ),
             ),
             Positioned(
@@ -412,7 +605,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                     const Icon(Icons.navigation, size: 16, color: AppColors.turfGreen),
                     const SizedBox(width: 6),
                     Text(
-                      '1.2 km away',
+                      'Rider on the way',
                       style: GoogleFonts.montserrat(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -430,6 +623,13 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
   }
 
   Widget _buildDriverSection() {
+    final initials = (_order!.riderName ?? 'R')
+        .split(' ')
+        .map((w) => w.isNotEmpty ? w[0] : '')
+        .take(2)
+        .join()
+        .toUpperCase();
+
     return Container(
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(16),
@@ -447,13 +647,13 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
               Container(
                 width: 50,
                 height: 50,
-                decoration: BoxDecoration(
+                decoration: const BoxDecoration(
                   color: AppColors.amberFlame,
                   shape: BoxShape.circle,
                 ),
                 child: Center(
                   child: Text(
-                    'MJ',
+                    initials,
                     style: GoogleFonts.montserrat(
                       fontSize: 18,
                       fontWeight: FontWeight.w700,
@@ -468,41 +668,18 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Miguel Santos',
+                      _order!.riderName ?? 'Rider',
                       style: GoogleFonts.montserrat(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
                         color: AppColors.evergreen,
                       ),
                     ),
-                    Text(
-                      'Honda Click 150i • Red',
-                      style: GoogleFonts.montserrat(
-                        fontSize: 12,
-                        color: const Color(0xFF999999),
+                    if (_order!.riderPhone != null)
+                      Text(
+                        _order!.riderPhone!,
+                        style: GoogleFonts.montserrat(fontSize: 12, color: const Color(0xFF999999)),
                       ),
-                    ),
-                    Row(
-                      children: [
-                        const Icon(Icons.star, size: 14, color: AppColors.amberFlame),
-                        const SizedBox(width: 4),
-                        Text(
-                          '4.9',
-                          style: GoogleFonts.montserrat(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.evergreen,
-                          ),
-                        ),
-                        Text(
-                          ' (245 trips)',
-                          style: GoogleFonts.montserrat(
-                            fontSize: 11,
-                            color: const Color(0xFF999999),
-                          ),
-                        ),
-                      ],
-                    ),
                   ],
                 ),
               ),
@@ -511,13 +688,9 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              Expanded(
-                child: _buildDriverAction(Icons.phone, 'Call Driver', () {}),
-              ),
+              Expanded(child: _buildDriverAction(Icons.phone, 'Call Driver', () {})),
               const SizedBox(width: 12),
-              Expanded(
-                child: _buildDriverAction(Icons.message, 'Message', () {}),
-              ),
+              Expanded(child: _buildDriverAction(Icons.message, 'Message', () {})),
             ],
           ),
         ],
@@ -584,24 +757,18 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           const SizedBox(height: 16),
           Row(
             children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Image.asset(
-                  'assets/assets/training/Rice/0.jpg',
-                  width: 50,
-                  height: 50,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    width: 50,
-                    height: 50,
-                    color: Colors.grey[200],
-                    child: const Icon(Icons.restaurant, color: Colors.grey),
-                  ),
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  color: AppColors.turfGreen.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
                 ),
+                child: const Icon(Icons.restaurant, color: AppColors.turfGreen),
               ),
               const SizedBox(width: 12),
               Text(
-                'Golden Spoon Restaurant',
+                _order!.restaurantName ?? 'Restaurant',
                 style: GoogleFonts.montserrat(
                   fontSize: 14,
                   fontWeight: FontWeight.w500,
@@ -611,12 +778,24 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             ],
           ),
           const Divider(height: 24),
-          _buildOrderItem('2×', 'Chicken Adobo Rice', '₱398'),
-          _buildOrderItem('1×', 'Pancit Canton', '₱145'),
+          // Show real order items if available
+          if (_order!.items != null && _order!.items!.isNotEmpty)
+            ..._order!.items!.map((item) => _buildOrderItem(
+                  '${item.quantity}×',
+                  item.itemName,
+                  '₱${item.totalPrice.toStringAsFixed(0)}',
+                ))
+          else
+            Text(
+              'Order items not available',
+              style: GoogleFonts.montserrat(fontSize: 13, color: const Color(0xFF999999)),
+            ),
           const Divider(height: 24),
-          _buildSummaryRow('Subtotal', '₱543'),
-          _buildSummaryRow('Delivery Fee', '₱49'),
-          _buildSummaryRow('Service Fee', '₱15'),
+          _buildSummaryRow('Subtotal', '₱${_order!.subtotal.toStringAsFixed(0)}'),
+          _buildSummaryRow('Delivery Fee', '₱${_order!.deliveryFee.toStringAsFixed(0)}'),
+          _buildSummaryRow('Service Fee', '₱${_order!.serviceFee.toStringAsFixed(0)}'),
+          if (_order!.discount > 0)
+            _buildSummaryRow('Discount', '-₱${_order!.discount.toStringAsFixed(0)}'),
           const SizedBox(height: 8),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -630,7 +809,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                 ),
               ),
               Text(
-                '₱607',
+                '₱${_order!.totalAmount.toStringAsFixed(0)}',
                 style: GoogleFonts.montserrat(
                   fontSize: 16,
                   fontWeight: FontWeight.w700,
@@ -679,20 +858,19 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: GoogleFonts.montserrat(fontSize: 13, color: const Color(0xFF666666)),
-          ),
-          Text(
-            value,
-            style: GoogleFonts.montserrat(fontSize: 13, color: AppColors.evergreen),
-          ),
+          Text(label, style: GoogleFonts.montserrat(fontSize: 13, color: const Color(0xFF666666))),
+          Text(value, style: GoogleFonts.montserrat(fontSize: 13, color: AppColors.evergreen)),
         ],
       ),
     );
   }
 
   Widget _buildDeliveryAddress() {
+    final userProvider = context.read<UserProvider>();
+    final address = _order!.deliveryAddress.isNotEmpty
+        ? _order!.deliveryAddress
+        : userProvider.user?.address ?? 'No address available';
+
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(16),
@@ -746,11 +924,8 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
                       ),
                     ),
                     Text(
-                      '123 Main Street, Barangay Centro, Manila, Metro Manila',
-                      style: GoogleFonts.montserrat(
-                        fontSize: 12,
-                        color: const Color(0xFF666666),
-                      ),
+                      address,
+                      style: GoogleFonts.montserrat(fontSize: 12, color: const Color(0xFF666666)),
                     ),
                   ],
                 ),
@@ -795,10 +970,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
           Text(
             'Have questions or concerns about your order?',
             textAlign: TextAlign.center,
-            style: GoogleFonts.montserrat(
-              fontSize: 13,
-              color: const Color(0xFF666666),
-            ),
+            style: GoogleFonts.montserrat(fontSize: 13, color: const Color(0xFF666666)),
           ),
           const SizedBox(height: 16),
           ElevatedButton(
@@ -810,11 +982,7 @@ class _OrderTrackingScreenState extends State<OrderTrackingScreen> {
             ),
             child: Text(
               'Contact Support',
-              style: GoogleFonts.montserrat(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: Colors.white,
-              ),
+              style: GoogleFonts.montserrat(fontSize: 14, fontWeight: FontWeight.w600, color: Colors.white),
             ),
           ),
         ],

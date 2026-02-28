@@ -10,7 +10,6 @@ import 'providers/user_provider.dart';
 import 'providers/favorites_provider.dart';
 import 'repositories/menu_repository.dart';
 import 'repositories/restaurant_repository.dart';
-import 'models/menu_item.dart' as menu;
 import 'models/restaurant.dart';
 import 'widgets/cached_image.dart';
 import 'widgets/skeleton_loader.dart';
@@ -97,8 +96,8 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   int _selectedNavIndex = 0;
-  int _selectedCategoryIndex = -1;
-  final List<bool> _favorites = [false, false, false, false];
+  int _selectedCategoryIndex = -1; // -1 = All
+  String? _selectedCategoryName; // null = All
   int _selectedServiceIndex = 0; // 0=Food Delivery, 1=Ride Hailing
 
   @override
@@ -174,8 +173,7 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
                 onCategorySelected: _onCategorySelected,
               ),
               _RecommendedSection(
-                favorites: _favorites,
-                onFavoriteToggled: _onFavoriteToggled,
+                categoryName: _selectedCategoryName,
                 onAddToCart: _onAddToCart,
               ),
               const _NearYouSection(),
@@ -217,27 +215,21 @@ class _HomePageState extends State<HomePage> with TickerProviderStateMixin {
   }
 
   void _onCategorySelected(int index) {
-    setState(() {
-      _selectedCategoryIndex = index;
-    });
     final categories = ['Pizza', 'Burgers', 'Asian', 'Mexican', 'Fast'];
-    _showToast('sing ${categories[index]} restaurants');
-  }
-
-  void _onFavoriteToggled(int index) {
     setState(() {
-      _favorites[index] = !_favorites[index];
+      if (_selectedCategoryIndex == index) {
+        // Deselect → show All
+        _selectedCategoryIndex = -1;
+        _selectedCategoryName = null;
+      } else {
+        _selectedCategoryIndex = index;
+        _selectedCategoryName = categories[index];
+      }
     });
-    final foods = ['Margherita Pizza', 'Classic Burger', 'Beef Noodle Soup', 'Beef Tacos'];
-    if (_favorites[index]) {
-      _showToast('ed ${foods[index]} to favorites');
-    } else {
-      _showToast('oved ${foods[index]} from favorites');
-    }
   }
 
   void _onAddToCart(String foodName) {
-    _showToast('ded $foodName to cart');
+    _showToast('Added $foodName to cart');
   }
 
   @override
@@ -430,6 +422,9 @@ class _TopBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final user = context.watch<UserProvider>().user;
+    final address = user?.address ?? 'Set your address';
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 20),
       child: Row(
@@ -455,7 +450,7 @@ class _TopBar extends StatelessWidget {
                     ),
                   ),
                   Text(
-                    'Old Housing, Bongao',
+                    address,
                     style: GoogleFonts.montserrat(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -471,7 +466,7 @@ class _TopBar extends StatelessWidget {
             children: [
               _ActionButton(
                 icon: Icons.shopping_cart_outlined,
-                badgeCount: 0,
+                badgeCount: context.watch<CartProvider>().itemCount,
                 onTap: onCartTap ?? () {},
               ),
               const SizedBox(width: 12),
@@ -922,14 +917,12 @@ class _DealCardState extends State<_DealCard> with SingleTickerProviderStateMixi
                     ),
                   ),
                   // Burger image
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.asset(
-                      'assets/assets/images/deals/delicious-juicy-double-cheeseburger-mid-air-levitation.png',
-                      width: 80,
-                      height: 80,
-                      fit: BoxFit.contain,
-                    ),
+                  CachedImage(
+                    imagePath: 'assets/assets/images/deals/delicious-juicy-double-cheeseburger-mid-air-levitation.png',
+                    width: 80,
+                    height: 80,
+                    fit: BoxFit.contain,
+                    borderRadius: 8,
                   ),
                 ],
               ),
@@ -1098,13 +1091,11 @@ class _CategoryItemState extends State<_CategoryItem> with SingleTickerProviderS
 
 // Recommended Section — fetches featured items from Supabase
 class _RecommendedSection extends StatefulWidget {
-  final List<bool> favorites;
-  final Function(int)? onFavoriteToggled;
+  final String? categoryName;
   final Function(String)? onAddToCart;
 
   const _RecommendedSection({
-    this.favorites = const [false, false, false, false],
-    this.onFavoriteToggled,
+    this.categoryName,
     this.onAddToCart,
   });
 
@@ -1117,16 +1108,34 @@ class _RecommendedSectionState extends State<_RecommendedSection> {
   List<RecommendedItem> _items = [];
   bool _isLoading = true;
   String? _error;
+  String? _currentCategory;
 
   @override
   void initState() {
     super.initState();
+    _currentCategory = widget.categoryName;
     _fetchRecommended();
   }
 
+  @override
+  void didUpdateWidget(covariant _RecommendedSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.categoryName != widget.categoryName) {
+      _currentCategory = widget.categoryName;
+      _fetchRecommended();
+    }
+  }
+
   Future<void> _fetchRecommended() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
     try {
-      final items = await _menuRepo.getAllRecommendedItems(limit: 8);
+      final items = await _menuRepo.getAllRecommendedItems(
+        limit: 8,
+        categoryName: _currentCategory,
+      );
       if (mounted) {
         setState(() {
           _items = items;
@@ -1180,12 +1189,22 @@ class _RecommendedSectionState extends State<_RecommendedSection> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Center(
-              child: Text(
-                'Could not load recommendations',
-                style: GoogleFonts.montserrat(
-                  fontSize: 14,
-                  color: AppColors.darkGrey,
-                ),
+              child: Column(
+                children: [
+                  Text(
+                    'Could not load recommendations',
+                    style: GoogleFonts.montserrat(
+                      fontSize: 14,
+                      color: AppColors.darkGrey,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  TextButton.icon(
+                    onPressed: _fetchRecommended,
+                    icon: const Icon(Icons.refresh, size: 16, color: AppColors.turfGreen),
+                    label: Text('Retry', style: GoogleFonts.montserrat(color: AppColors.turfGreen, fontWeight: FontWeight.w600)),
+                  ),
+                ],
               ),
             ),
           )
@@ -1221,6 +1240,7 @@ class _RecommendedSectionState extends State<_RecommendedSection> {
                 final prepTime = mi.preparationTime != null
                     ? '${mi.preparationTime} min'
                     : '';
+                final favProvider = context.watch<FavoritesProvider>();
                 return _FoodCard(
                   name: mi.name,
                   restaurant: item.restaurantName,
@@ -1228,10 +1248,8 @@ class _RecommendedSectionState extends State<_RecommendedSection> {
                   deliveryTime: prepTime,
                   price: mi.price,
                   imagePath: mi.imageUrl ?? '',
-                  isFavorite: widget.favorites.length > index
-                      ? widget.favorites[index]
-                      : false,
-                  onFavoriteTap: () => widget.onFavoriteToggled?.call(index),
+                  isFavorite: favProvider.isItemFavorite(mi.id),
+                  onFavoriteTap: () => favProvider.toggleItemFavorite(mi.id),
                   onAddToCart: () => widget.onAddToCart?.call(mi.name),
                   restaurantId: mi.restaurantId,
                   menuItemId: mi.id,
@@ -1344,7 +1362,11 @@ class _FoodCardState extends State<_FoodCard> with SingleTickerProviderStateMixi
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {
-        Navigator.pushNamed(context, '/merchant-detail');
+        Navigator.pushNamed(
+          context,
+          '/merchant-detail',
+          arguments: {'restaurantId': widget.restaurantId},
+        );
       },
       child: Container(
         decoration: BoxDecoration(
@@ -1723,12 +1745,22 @@ class _NearYouSectionState extends State<_NearYouSection> {
                 )
               : _error != null
                   ? Center(
-                      child: Text(
-                        'Could not load restaurants',
-                        style: GoogleFonts.montserrat(
-                          fontSize: 14,
-                          color: AppColors.darkGrey,
-                        ),
+                      child: Column(
+                        children: [
+                          Text(
+                            'Could not load restaurants',
+                            style: GoogleFonts.montserrat(
+                              fontSize: 14,
+                              color: AppColors.darkGrey,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextButton.icon(
+                            onPressed: _fetchRestaurants,
+                            icon: const Icon(Icons.refresh, size: 16, color: AppColors.turfGreen),
+                            label: Text('Retry', style: GoogleFonts.montserrat(color: AppColors.turfGreen, fontWeight: FontWeight.w600)),
+                          ),
+                        ],
                       ),
                     )
                   : _restaurants.isEmpty
@@ -1813,7 +1845,11 @@ class _RestaurantCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return GestureDetector(
       onTap: () {
-        Navigator.pushNamed(context, '/merchant-detail');
+        Navigator.pushNamed(
+          context,
+          '/merchant-detail',
+          arguments: {'restaurantId': restaurantId},
+        );
       },
       child: Container(
         padding: const EdgeInsets.all(16),
@@ -1923,12 +1959,54 @@ class _RestaurantCard extends StatelessWidget {
   }
 }
 
-// Special Offer Section
-class _SpecialOfferSection extends StatelessWidget {
+// Special Offer Section — fetches the highest-rated restaurant from Supabase
+class _SpecialOfferSection extends StatefulWidget {
   const _SpecialOfferSection();
 
   @override
+  State<_SpecialOfferSection> createState() => _SpecialOfferSectionState();
+}
+
+class _SpecialOfferSectionState extends State<_SpecialOfferSection> {
+  final RestaurantRepository _restaurantRepo = RestaurantRepository();
+  Restaurant? _restaurant;
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _fetchFeatured();
+  }
+
+  Future<void> _fetchFeatured() async {
+    try {
+      final restaurant = await _restaurantRepo.getFeaturedRestaurant();
+      if (mounted) {
+        setState(() {
+          _restaurant = restaurant;
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _isLoading = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 32),
+        child: SkeletonLoader(
+          width: double.infinity,
+          height: 280,
+          borderRadius: 20,
+        ),
+      );
+    }
+
+    if (_restaurant == null) return const SizedBox.shrink();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1967,89 +2045,115 @@ class _SpecialOfferSection extends StatelessWidget {
         // Special Offer Card
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Container(
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(20),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.1),
-                  blurRadius: 24,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            child: Column(
-              children: [
-                // Image
-                ClipRRect(
-                  borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
-                  child: Image.asset(
-                    'assets/assets/training/Meat/89.jpg',
-                    height: 200,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
+          child: GestureDetector(
+            onTap: () {
+              Navigator.pushNamed(
+                context,
+                '/merchant-detail',
+                arguments: {'restaurantId': _restaurant!.id},
+              );
+            },
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.1),
+                    blurRadius: 24,
+                    offset: const Offset(0, 8),
                   ),
-                ),
-                // Info
-                Container(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Golden Feast Kitchen',
-                        style: GoogleFonts.montserrat(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.evergreen,
-                        ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  // Image
+                  ClipRRect(
+                    borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+                    child: SizedBox(
+                      height: 200,
+                      width: double.infinity,
+                      child: CachedImage(
+                        imagePath: _restaurant!.imageUrl ?? '',
+                        width: double.infinity,
+                        height: 200,
+                        fit: BoxFit.cover,
+                        borderRadius: 0,
                       ),
-                      const SizedBox(height: 8),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.star,
-                                size: 14,
-                                color: AppColors.amberFlame,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '4.9',
-                                style: GoogleFonts.montserrat(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w600,
-                                  color: AppColors.amberFlame,
-                                ),
-                              ),
-                            ],
+                    ),
+                  ),
+                  // Info
+                  Container(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          _restaurant!.restaurantName,
+                          style: GoogleFonts.montserrat(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.evergreen,
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [AppColors.amberFlame, AppColors.lightGold],
-                              ),
-                              borderRadius: BorderRadius.circular(12),
+                        ),
+                        if (_restaurant!.description != null) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            _restaurant!.description!,
+                            style: GoogleFonts.montserrat(
+                              fontSize: 13,
+                              color: const Color(0xFF666666),
                             ),
-                            child: Text(
-                              'Limited Time',
-                              style: GoogleFonts.montserrat(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.evergreen,
-                              ),
-                            ),
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ],
-                      ),
-                    ],
+                        const SizedBox(height: 8),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.star,
+                                  size: 14,
+                                  color: AppColors.amberFlame,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  (_restaurant!.rating ?? 0.0).toStringAsFixed(1),
+                                  style: GoogleFonts.montserrat(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.amberFlame,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  colors: [AppColors.amberFlame, AppColors.lightGold],
+                                ),
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                              child: Text(
+                                'Featured',
+                                style: GoogleFonts.montserrat(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.evergreen,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

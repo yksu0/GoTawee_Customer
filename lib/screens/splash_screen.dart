@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import 'dart:math' as math;
 import '../constants/app_colors.dart';
+import '../constants/app_routes.dart';
+import '../providers/user_provider.dart';
+import '../providers/favorites_provider.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -88,12 +92,30 @@ class _SplashScreenState extends State<SplashScreen>
     _fadeController.forward();
     _progressController.forward();
 
-    // Navigate after 3 seconds
-    Future.delayed(const Duration(milliseconds: 3000), () {
-      if (mounted) {
-        Navigator.of(context).pushReplacementNamed('/login');
-      }
+    // Defer session check to avoid setState-during-build from UserProvider
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _checkSessionAndNavigate();
     });
+  }
+
+  Future<void> _checkSessionAndNavigate() async {
+    // Give animations time to play (minimum 2 seconds)
+    final sessionFuture = context.read<UserProvider>().tryRestoreSession();
+    final delayFuture = Future.delayed(const Duration(milliseconds: 2500));
+
+    // Wait for both the session check and the minimum delay
+    final results = await Future.wait([sessionFuture, delayFuture]);
+    final hasSession = results[0] as bool;
+
+    if (mounted) {
+      if (hasSession) {
+        // Load favorites in background after session restored
+        context.read<FavoritesProvider>().loadFavorites();
+        Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+      } else {
+        Navigator.of(context).pushReplacementNamed(AppRoutes.login);
+      }
+    }
   }
 
   @override

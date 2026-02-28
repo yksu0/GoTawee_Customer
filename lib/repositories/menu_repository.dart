@@ -1,6 +1,5 @@
 import '../services/supabase_service.dart';
 import '../models/menu_item.dart';
-import '../models/restaurant.dart';
 
 /// A recommended menu item paired with its restaurant info
 class RecommendedItem {
@@ -219,15 +218,56 @@ class MenuRepository {
     }
   }
 
-  /// Fetches featured/recommended menu items across ALL restaurants
-  /// with restaurant name joined via a Supabase foreign-key select.
-  Future<List<RecommendedItem>> getAllRecommendedItems({int limit = 8}) async {
+  /// Search menu items across ALL restaurants (global search)
+  Future<List<RecommendedItem>> globalSearchMenuItems(String query, {int limit = 20}) async {
     try {
       final response = await _supabaseService
           .from('menu_items')
           .select('*, restaurants!inner(restaurant_name, rating)')
-          .eq('is_featured', true)
+          .ilike('name', '%$query%')
           .eq('is_available', true)
+          .order('name', ascending: true)
+          .limit(limit);
+
+      return (response as List).map((json) {
+        final restaurantData = json['restaurants'] as Map<String, dynamic>?;
+        final menuItem = MenuItem.fromJson(json);
+        return RecommendedItem(
+          menuItem: menuItem,
+          restaurantName: restaurantData?['restaurant_name'] ?? 'Unknown',
+          restaurantRating: restaurantData?['rating'] != null
+              ? (restaurantData!['rating'] as num).toDouble()
+              : null,
+        );
+      }).toList();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  /// Fetches featured/recommended menu items across ALL restaurants
+  /// with restaurant name joined via a Supabase foreign-key select.
+  /// Optionally filters by category name (case-insensitive partial match).
+  Future<List<RecommendedItem>> getAllRecommendedItems({
+    int limit = 8,
+    String? categoryName,
+  }) async {
+    try {
+      final selectClause = categoryName != null
+          ? '*, restaurants!inner(restaurant_name, rating), menu_categories!inner(name)'
+          : '*, restaurants!inner(restaurant_name, rating)';
+
+      var query = _supabaseService
+          .from('menu_items')
+          .select(selectClause)
+          .eq('is_featured', true)
+          .eq('is_available', true);
+
+      if (categoryName != null) {
+        query = query.ilike('menu_categories.name', '%$categoryName%');
+      }
+
+      final response = await query
           .order('display_order', ascending: true)
           .limit(limit);
 

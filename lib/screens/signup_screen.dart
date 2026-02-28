@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../constants/app_colors.dart';
-import '../repositories/auth_repository.dart';
+import '../constants/app_routes.dart';
+import '../providers/user_provider.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -26,8 +28,6 @@ class _SignupScreenState extends State<SignupScreen>
   String? _errorMessage;
   int _passwordStrength = 0;
   bool _isLoading = false;
-  
-  final AuthRepository _authRepository = AuthRepository();
 
   late AnimationController _slideController;
   late Animation<Offset> _slideAnimation;
@@ -102,17 +102,18 @@ class _SignupScreenState extends State<SignupScreen>
       });
 
       try {
-        final response = await _authRepository.signUp(
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
+        final userProvider = context.read<UserProvider>();
+        final success = await userProvider.signup(
           firstName: _firstNameController.text.trim(),
           lastName: _lastNameController.text.trim(),
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
           phone: _phoneController.text.trim(),
         );
 
         if (!mounted) return;
 
-        if (response.user != null) {
+        if (success) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -122,7 +123,11 @@ class _SignupScreenState extends State<SignupScreen>
               backgroundColor: AppColors.turfGreen,
             ),
           );
-          Navigator.of(context).pushReplacementNamed('/home');
+          Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+        } else {
+          setState(() {
+            _errorMessage = userProvider.error ?? 'Signup failed. Please try again.';
+          });
         }
       } catch (e) {
         if (!mounted) return;
@@ -680,7 +685,7 @@ class _SignupScreenState extends State<SignupScreen>
           style: GoogleFonts.montserrat(fontSize: 14, color: const Color(0xFF666666)),
         ),
         GestureDetector(
-          onTap: () => Navigator.of(context).pushNamed('/login'),
+          onTap: () => Navigator.of(context).pushNamed(AppRoutes.login),
           child: Text(
             'Sign In',
             style: GoogleFonts.montserrat(

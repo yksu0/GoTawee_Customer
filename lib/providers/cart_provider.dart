@@ -7,6 +7,8 @@ class CartProvider extends ChangeNotifier {
   final List<CartItem> _items = [];
   String? _promoCode;
   double _promoDiscount = 0;
+  String? _restaurantId;
+  String? _restaurantName;
 
   // Getters
   List<CartItem> get items => List.unmodifiable(_items);
@@ -15,6 +17,8 @@ class CartProvider extends ChangeNotifier {
   bool get isNotEmpty => _items.isNotEmpty;
   String? get promoCode => _promoCode;
   double get promoDiscount => _promoDiscount;
+  String? get restaurantId => _restaurantId;
+  String? get restaurantName => _restaurantName;
 
   double get subtotal => _items.fold(0, (sum, item) => sum + item.totalPrice);
   double get deliveryFee => subtotal >= 1250 ? 0 : 150;
@@ -22,7 +26,17 @@ class CartProvider extends ChangeNotifier {
   double get total => subtotal + deliveryFee + serviceFee - _promoDiscount;
 
   // Add item to cart
-  void addItem(CartItem item) {
+  void addItem(CartItem item, {String? restaurantId, String? restaurantName}) {
+    // If adding from a different restaurant, clear existing items
+    if (restaurantId != null && _restaurantId != null && _restaurantId != restaurantId) {
+      _items.clear();
+      _promoCode = null;
+      _promoDiscount = 0;
+    }
+    if (restaurantId != null) {
+      _restaurantId = restaurantId;
+      _restaurantName = restaurantName;
+    }
     final existingIndex = _items.indexWhere((i) => i.id == item.id);
     if (existingIndex >= 0) {
       _items[existingIndex].quantity += item.quantity;
@@ -76,6 +90,8 @@ class CartProvider extends ChangeNotifier {
   // Clear all items
   void clearCart() {
     _items.clear();
+    _restaurantId = null;
+    _restaurantName = null;
     _promoCode = null;
     _promoDiscount = 0;
     notifyListeners();

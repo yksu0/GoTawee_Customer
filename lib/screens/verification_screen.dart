@@ -85,14 +85,16 @@ class _VerificationScreenState extends State<VerificationScreen>
   void _startProcessing() async {
     _navigateToStep(VerificationStep.processing);
     
+    // TODO: Replace with real ID verification API when available.
+    // These delays simulate the verification pipeline UI.
     for (int i = 0; i < _processingSteps.length; i++) {
-      await Future.delayed(const Duration(milliseconds: 1200));
+      await Future.delayed(const Duration(milliseconds: 800));
       if (mounted) {
         setState(() => _processingStepIndex = i + 1);
       }
     }
     
-    await Future.delayed(const Duration(milliseconds: 800));
+    await Future.delayed(const Duration(milliseconds: 500));
     if (mounted) {
       _navigateToStep(VerificationStep.success);
     }

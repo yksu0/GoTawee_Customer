@@ -117,4 +117,23 @@ class RestaurantRepository {
   double _degreesToRadians(double degrees) {
     return degrees * (3.141592653589793 / 180);
   }
+
+  /// Returns the highest-rated active & verified restaurant (for Special Offer)
+  Future<Restaurant?> getFeaturedRestaurant() async {
+    try {
+      final response = await _supabaseService
+          .from('restaurants')
+          .select()
+          .eq('is_active', true)
+          .eq('is_verified', true)
+          .order('rating', ascending: false)
+          .limit(1);
+
+      final list = response as List;
+      if (list.isEmpty) return null;
+      return Restaurant.fromJson(list.first);
+    } catch (e) {
+      return null;
+    }
+  }
 }

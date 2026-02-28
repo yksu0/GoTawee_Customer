@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../constants/app_colors.dart';
-import '../repositories/auth_repository.dart';
+import '../constants/app_routes.dart';
+import '../providers/user_provider.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -19,8 +21,6 @@ class _LoginScreenState extends State<LoginScreen>
   bool _rememberMe = false;
   String? _errorMessage;
   bool _isLoading = false;
-  
-  final AuthRepository _authRepository = AuthRepository();
 
   late AnimationController _slideController;
   late Animation<Offset> _slideAnimation;
@@ -62,14 +62,15 @@ class _LoginScreenState extends State<LoginScreen>
       });
 
       try {
-        final response = await _authRepository.signIn(
-          email: _emailController.text.trim(),
-          password: _passwordController.text,
+        final userProvider = context.read<UserProvider>();
+        final success = await userProvider.login(
+          _emailController.text.trim(),
+          _passwordController.text,
         );
 
         if (!mounted) return;
 
-        if (response.user != null) {
+        if (success) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -79,7 +80,11 @@ class _LoginScreenState extends State<LoginScreen>
               backgroundColor: AppColors.turfGreen,
             ),
           );
-          Navigator.of(context).pushReplacementNamed('/home');
+          Navigator.of(context).pushReplacementNamed(AppRoutes.home);
+        } else {
+          setState(() {
+            _errorMessage = userProvider.error ?? 'Login failed. Please try again.';
+          });
         }
       } catch (e) {
         if (!mounted) return;
@@ -449,7 +454,7 @@ class _LoginScreenState extends State<LoginScreen>
         Flexible(
           child: GestureDetector(
             onTap: () {
-              Navigator.of(context).pushNamed('/forgot-password');
+              Navigator.of(context).pushNamed(AppRoutes.forgotPassword);
             },
             child: Text(
               'Forgot Password?',
@@ -555,7 +560,7 @@ class _LoginScreenState extends State<LoginScreen>
         ),
         GestureDetector(
           onTap: () {
-            Navigator.of(context).pushNamed('/signup');
+            Navigator.of(context).pushNamed(AppRoutes.signup);
           },
           child: Text(
             'Sign Up',

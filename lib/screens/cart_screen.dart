@@ -1,25 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../constants/app_colors.dart';
-import '../widgets/skeleton_loader.dart';
-
-class CartItem {
-  final int id;
-  final String name;
-  final String image;
-  final String options;
-  final double price;
-  int quantity;
-
-  CartItem({
-    required this.id,
-    required this.name,
-    required this.image,
-    required this.options,
-    required this.price,
-    required this.quantity,
-  });
-}
+import '../constants/app_routes.dart';
+import '../models/cart_item.dart';
+import '../providers/cart_provider.dart';
+import '../providers/user_provider.dart';
+import '../repositories/order_repository.dart';
 
 class CartScreen extends StatefulWidget {
   const CartScreen({super.key});
@@ -29,96 +16,32 @@ class CartScreen extends StatefulWidget {
 }
 
 class _CartScreenState extends State<CartScreen> {
-  bool _isLoading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    _loadCart();
-  }
-
-  Future<void> _loadCart() async {
-    await Future.delayed(const Duration(milliseconds: 1200));
-    if (mounted) setState(() => _isLoading = false);
-  }
-
-  List<CartItem> cartItems = [
-    CartItem(
-      id: 1,
-      name: 'Chicken Adobo Rice',
-      image: 'assets/assets/training/Rice/1.jpg',
-      options: 'Regular • Extra Sauce',
-      price: 349,
-      quantity: 1,
-    ),
-    CartItem(
-      id: 2,
-      name: 'Beef Tapa Rice',
-      image: 'assets/assets/training/Rice/5.jpg',
-      options: 'Large • Garlic Butter',
-      price: 449,
-      quantity: 2,
-    ),
-  ];
-
-  int selectedPaymentIndex = 0;
-  bool promoApplied = false;
-  double promoDiscount = 0;
-  String promoCode = '';
+  int selectedPaymentIndex = 1; // Default: Cash on Delivery
   final TextEditingController _promoController = TextEditingController();
+  bool _isPlacingOrder = false;
 
-  double get subtotal => cartItems.fold(0, (sum, item) => sum + (item.price * item.quantity));
-  double get deliveryFee => subtotal >= 1250 ? 0 : 150;
-  double get serviceFee => 25;
-  double get total => subtotal + deliveryFee + serviceFee - promoDiscount;
+  final OrderRepository _orderRepo = OrderRepository();
 
-  void updateQuantity(int index, int change) {
-    setState(() {
-      cartItems[index].quantity += change;
-      if (cartItems[index].quantity < 1) {
-        cartItems.removeAt(index);
-      }
-    });
+  String get _selectedPaymentMethod {
+    switch (selectedPaymentIndex) {
+      case 0:
+        return 'credit_card';
+      case 1:
+        return 'cash_on_delivery';
+      case 2:
+        return 'e_wallet';
+      default:
+        return 'cash_on_delivery';
+    }
   }
 
-  void removeItem(int index) {
-    setState(() {
-      cartItems.removeAt(index);
-    });
-  }
+  void _applyPromo() {
+    final cart = context.read<CartProvider>();
+    final code = _promoController.text.trim();
+    if (code.isEmpty) return;
 
-  void clearCart() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text('Clear Cart', style: GoogleFonts.montserrat(fontWeight: FontWeight.w600)),
-        content: Text('Are you sure you want to clear your cart?', style: GoogleFonts.montserrat()),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text('Cancel', style: GoogleFonts.montserrat(color: Colors.grey)),
-          ),
-          TextButton(
-            onPressed: () {
-              setState(() => cartItems.clear());
-              Navigator.pop(context);
-            },
-            child: Text('Clear', style: GoogleFonts.montserrat(color: Colors.red)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void applyPromo() {
-    final code = _promoController.text.trim().toUpperCase();
-    if (code == 'WELCOME50' || code == 'SAVE20') {
-      setState(() {
-        promoApplied = true;
-        promoCode = code;
-        promoDiscount = code == 'WELCOME50' ? 125 : 50;
-      });
-    } else {
+    final success = cart.applyPromoCode(code);
+    if (!success) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Invalid promo code', style: GoogleFonts.montserrat()),
@@ -128,39 +51,126 @@ class _CartScreenState extends State<CartScreen> {
     }
   }
 
-  void removePromo() {
-    setState(() {
-      promoApplied = false;
-      promoCode = '';
-      promoDiscount = 0;
-      _promoController.clear();
-    });
+  void _removePromo() {
+    final cart = context.read<CartProvider>();
+    cart.removePromoCode();
+    _promoController.clear();
+  }
+
+  void _clearCart() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Clear Cart', style: GoogleFonts.montserrat(fontWeight: FontWeight.w600)),
+        content: Text('Are you sure you want to clear your cart?', style: GoogleFonts.montserrat()),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text('Cancel', style: GoogleFonts.montserrat(color: Colors.grey)),
+          ),
+          TextButton(
+            onPressed: () {
+              context.read<CartProvider>().clearCart();
+              Navigator.pop(ctx);
+            },
+            child: Text('Clear', style: GoogleFonts.montserrat(color: Colors.red)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _placeOrder() async {
+    final cart = context.read<CartProvider>();
+    final user = context.read<UserProvider>().user;
+
+    if (cart.isEmpty) return;
+    if (cart.restaurantId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Unable to determine restaurant', style: GoogleFonts.montserrat()),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    setState(() => _isPlacingOrder = true);
+
+    try {
+      final items = cart.items.map((item) {
+        return {
+          'menu_item_id': item.id,
+          'item_name': item.name,
+          'quantity': item.quantity,
+          'price': item.price,
+          'total_price': item.totalPrice,
+          'special_instructions': item.options.isNotEmpty ? item.options : null,
+          'customizations': null,
+        };
+      }).toList();
+
+      final deliveryAddress = user?.address ?? 'N/A';
+
+      await _orderRepo.createOrder(
+        restaurantId: cart.restaurantId!,
+        orderType: 'delivery',
+        subtotal: cart.subtotal,
+        deliveryFee: cart.deliveryFee,
+        serviceFee: cart.serviceFee,
+        discount: cart.promoDiscount,
+        paymentMethod: _selectedPaymentMethod,
+        deliveryAddress: deliveryAddress,
+        items: items,
+      );
+
+      if (!mounted) return;
+      cart.clearCart();
+
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        AppRoutes.orderTracking,
+        (route) => route.settings.name == AppRoutes.home,
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to place order: $e', style: GoogleFonts.montserrat()),
+          backgroundColor: Colors.red,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _isPlacingOrder = false);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.porcelain,
-      body: Stack(
-        children: [
-          _buildBackgroundShapes(),
-          SafeArea(
-            child: Column(
-              children: [
-                _buildTopBar(),
-                Expanded(
-                  child: _isLoading
-                      ? _buildLoadingSkeleton()
-                      : cartItems.isEmpty
+    return Consumer<CartProvider>(
+      builder: (context, cart, _) {
+        return Scaffold(
+          backgroundColor: AppColors.porcelain,
+          body: Stack(
+            children: [
+              _buildBackgroundShapes(),
+              SafeArea(
+                child: Column(
+                  children: [
+                    _buildTopBar(cart),
+                    Expanded(
+                      child: cart.isEmpty
                           ? _buildEmptyCart()
-                          : _buildCartContent(),
+                          : _buildCartContent(cart),
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+              if (cart.isNotEmpty) _buildBottomBar(cart),
+            ],
           ),
-          if (cartItems.isNotEmpty) _buildBottomBar(),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -195,7 +205,7 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  Widget _buildTopBar() {
+  Widget _buildTopBar(CartProvider cart) {
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Row(
@@ -228,9 +238,9 @@ class _CartScreenState extends State<CartScreen> {
             ),
           ),
           const Spacer(),
-          if (cartItems.isNotEmpty)
+          if (cart.isNotEmpty)
             GestureDetector(
-              onTap: clearCart,
+              onTap: _clearCart,
               child: Text(
                 'Clear All',
                 style: GoogleFonts.montserrat(
@@ -283,7 +293,7 @@ class _CartScreenState extends State<CartScreen> {
           ),
           const SizedBox(height: 32),
           ElevatedButton(
-            onPressed: () => Navigator.pushNamed(context, '/home'),
+            onPressed: () => Navigator.pushNamed(context, AppRoutes.home),
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.turfGreen,
               padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
@@ -303,22 +313,22 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  Widget _buildCartContent() {
+  Widget _buildCartContent(CartProvider cart) {
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 180),
       child: Column(
         children: [
-          _buildCartItems(),
+          _buildCartItems(cart),
           _buildDeliveryAddress(),
           _buildPaymentMethods(),
-          _buildPromoSection(),
-          _buildOrderSummary(),
+          _buildPromoSection(cart),
+          _buildOrderSummary(cart),
         ],
       ),
     );
   }
 
-  Widget _buildCartItems() {
+  Widget _buildCartItems(CartProvider cart) {
     return Container(
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(16),
@@ -337,12 +347,14 @@ class _CartScreenState extends State<CartScreen> {
         children: [
           Row(
             children: [
-              Text(
-                'Golden Spoon Restaurant',
-                style: GoogleFonts.montserrat(
-                  fontSize: 16,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.evergreen,
+              Expanded(
+                child: Text(
+                  cart.restaurantName ?? 'Restaurant',
+                  style: GoogleFonts.montserrat(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.evergreen,
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -353,7 +365,7 @@ class _CartScreenState extends State<CartScreen> {
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
-                  'Open',
+                  '${cart.itemCount} items',
                   style: GoogleFonts.montserrat(
                     fontSize: 11,
                     fontWeight: FontWeight.w600,
@@ -364,34 +376,35 @@ class _CartScreenState extends State<CartScreen> {
             ],
           ),
           const SizedBox(height: 16),
-          ...cartItems.asMap().entries.map((entry) {
-            final index = entry.key;
-            final item = entry.value;
-            return _buildCartItem(item, index);
-          }),
+          ...cart.items.map((item) => _buildCartItem(item, cart)),
         ],
       ),
     );
   }
 
-  Widget _buildCartItem(CartItem item, int index) {
+  Widget _buildCartItem(CartItem item, CartProvider cart) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       child: Row(
-        children: [ 
+        children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(10),
-            child: Image.asset(
-              item.image,
+            child: SizedBox(
               width: 70,
               height: 70,
-              fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) => Container(
-                width: 70,
-                height: 70,
-                color: Colors.grey[200],
-                child: const Icon(Icons.fastfood, color: Colors.grey),
-              ),
+              child: item.image.isNotEmpty && item.image.startsWith('http')
+                  ? Image.network(
+                      item.image,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Container(
+                        color: Colors.grey[200],
+                        child: const Icon(Icons.fastfood, color: Colors.grey),
+                      ),
+                    )
+                  : Container(
+                      color: Colors.grey[200],
+                      child: const Icon(Icons.fastfood, color: Colors.grey),
+                    ),
             ),
           ),
           const SizedBox(width: 12),
@@ -407,13 +420,14 @@ class _CartScreenState extends State<CartScreen> {
                     color: AppColors.evergreen,
                   ),
                 ),
-                Text(
-                  item.options,
-                  style: GoogleFonts.montserrat(
-                    fontSize: 12,
-                    color: const Color(0xFF999999),
+                if (item.options.isNotEmpty)
+                  Text(
+                    item.options,
+                    style: GoogleFonts.montserrat(
+                      fontSize: 12,
+                      color: const Color(0xFF999999),
+                    ),
                   ),
-                ),
                 const SizedBox(height: 8),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -428,7 +442,7 @@ class _CartScreenState extends State<CartScreen> {
                     ),
                     Row(
                       children: [
-                        _buildQtyButton(Icons.remove, () => updateQuantity(index, -1)),
+                        _buildQtyButton(Icons.remove, () => cart.decrementQuantity(item.id)),
                         Container(
                           width: 32,
                           alignment: Alignment.center,
@@ -440,7 +454,7 @@ class _CartScreenState extends State<CartScreen> {
                             ),
                           ),
                         ),
-                        _buildQtyButton(Icons.add, () => updateQuantity(index, 1)),
+                        _buildQtyButton(Icons.add, () => cart.incrementQuantity(item.id)),
                       ],
                     ),
                   ],
@@ -449,7 +463,7 @@ class _CartScreenState extends State<CartScreen> {
             ),
           ),
           GestureDetector(
-            onTap: () => removeItem(index),
+            onTap: () => cart.removeItem(item.id),
             child: Container(
               padding: const EdgeInsets.all(6),
               child: const Icon(Icons.close, size: 18, color: Color(0xFF999999)),
@@ -477,6 +491,9 @@ class _CartScreenState extends State<CartScreen> {
   }
 
   Widget _buildDeliveryAddress() {
+    final user = context.watch<UserProvider>().user;
+    final address = user?.address ?? 'Set your delivery address';
+
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(16),
@@ -520,21 +537,10 @@ class _CartScreenState extends State<CartScreen> {
                       style: GoogleFonts.montserrat(fontSize: 12, color: const Color(0xFF999999)),
                     ),
                     Text(
-                      '123 Main Street, Downtown\nMetro Manila, Philippines',
+                      address,
                       style: GoogleFonts.montserrat(fontSize: 13, color: AppColors.evergreen),
                     ),
                   ],
-                ),
-              ),
-              TextButton(
-                onPressed: () {},
-                child: Text(
-                  'Change',
-                  style: GoogleFonts.montserrat(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: AppColors.turfGreen,
-                  ),
                 ),
               ),
             ],
@@ -646,7 +652,9 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  Widget _buildPromoSection() {
+  Widget _buildPromoSection(CartProvider cart) {
+    final promoApplied = cart.promoCode != null;
+
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(16),
@@ -695,7 +703,7 @@ class _CartScreenState extends State<CartScreen> {
                 ),
                 const SizedBox(width: 10),
                 ElevatedButton(
-                  onPressed: applyPromo,
+                  onPressed: _applyPromo,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.turfGreen,
                     padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -718,7 +726,7 @@ class _CartScreenState extends State<CartScreen> {
                   const Icon(Icons.check_circle, color: AppColors.turfGreen, size: 20),
                   const SizedBox(width: 8),
                   Text(
-                    '$promoCode Applied',
+                    '${cart.promoCode} Applied',
                     style: GoogleFonts.montserrat(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -727,7 +735,7 @@ class _CartScreenState extends State<CartScreen> {
                   ),
                   const Spacer(),
                   Text(
-                    '-₱${promoDiscount.toStringAsFixed(0)}',
+                    '-₱${cart.promoDiscount.toStringAsFixed(0)}',
                     style: GoogleFonts.montserrat(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -736,7 +744,7 @@ class _CartScreenState extends State<CartScreen> {
                   ),
                   const SizedBox(width: 8),
                   GestureDetector(
-                    onTap: removePromo,
+                    onTap: _removePromo,
                     child: const Icon(Icons.close, size: 18, color: AppColors.turfGreen),
                   ),
                 ],
@@ -747,7 +755,7 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  Widget _buildOrderSummary() {
+  Widget _buildOrderSummary(CartProvider cart) {
     return Container(
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(16),
@@ -770,11 +778,14 @@ class _CartScreenState extends State<CartScreen> {
             ),
           ),
           const SizedBox(height: 12),
-          _buildSummaryRow('Subtotal', '₱${subtotal.toStringAsFixed(0)}'),
-          _buildSummaryRow('Delivery Fee', deliveryFee == 0 ? 'FREE' : '₱${deliveryFee.toStringAsFixed(0)}'),
-          if (promoApplied)
-            _buildSummaryRow('Discount', '-₱${promoDiscount.toStringAsFixed(0)}', isDiscount: true),
-          _buildSummaryRow('Service Fee', '₱${serviceFee.toStringAsFixed(0)}'),
+          _buildSummaryRow('Subtotal', '₱${cart.subtotal.toStringAsFixed(0)}'),
+          _buildSummaryRow(
+            'Delivery Fee',
+            cart.deliveryFee == 0 ? 'FREE' : '₱${cart.deliveryFee.toStringAsFixed(0)}',
+          ),
+          if (cart.promoCode != null)
+            _buildSummaryRow('-₱${cart.promoDiscount.toStringAsFixed(0)}', 'Discount', isDiscount: true),
+          _buildSummaryRow('Service Fee', '₱${cart.serviceFee.toStringAsFixed(0)}'),
           const Divider(height: 24),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -788,7 +799,7 @@ class _CartScreenState extends State<CartScreen> {
                 ),
               ),
               Text(
-                '₱${total.toStringAsFixed(0)}',
+                '₱${cart.total.toStringAsFixed(0)}',
                 style: GoogleFonts.montserrat(
                   fontSize: 18,
                   fontWeight: FontWeight.w700,
@@ -825,7 +836,7 @@ class _CartScreenState extends State<CartScreen> {
     );
   }
 
-  Widget _buildBottomBar() {
+  Widget _buildBottomBar(CartProvider cart) {
     return Positioned(
       bottom: 0,
       left: 0,
@@ -859,49 +870,48 @@ class _CartScreenState extends State<CartScreen> {
             SizedBox(
               width: double.infinity,
               child: ElevatedButton(
-                onPressed: () {
-                  Navigator.pushNamed(context, '/order-tracking');
-                },
+                onPressed: _isPlacingOrder ? null : _placeOrder,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.turfGreen,
+                  disabledBackgroundColor: AppColors.turfGreen.withValues(alpha: 0.5),
                   padding: const EdgeInsets.symmetric(vertical: 16),
                   shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      'Place Order',
-                      style: GoogleFonts.montserrat(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: Colors.white,
+                child: _isPlacingOrder
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          color: Colors.white,
+                          strokeWidth: 2,
+                        ),
+                      )
+                    : Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            'Place Order',
+                            style: GoogleFonts.montserrat(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.white,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            '₱${cart.total.toStringAsFixed(0)}',
+                            style: GoogleFonts.montserrat(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w700,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
                       ),
-                    ),
-                    const SizedBox(width: 12),
-                    Text(
-                      '₱${total.toStringAsFixed(0)}',
-                      style: GoogleFonts.montserrat(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ],
-                ),
               ),
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildLoadingSkeleton() {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        children: List.generate(3, (index) => SkeletonLayouts.cartItem()),
       ),
     );
   }

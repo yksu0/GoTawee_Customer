@@ -86,17 +86,6 @@ flutter:
     - assets/assets/images/logo/
     - assets/assets/images/deals/delicious-juicy-double-cheeseburger-mid-air-levitation.png
     - assets/assets/map-tracking.png
-    - assets/assets/training/Bread/
-    - assets/assets/training/Fried food/
-    - assets/assets/training/Noodles-Pasta/
-    - assets/assets/training/Meat/
-    - assets/assets/training/Rice/
-    - assets/assets/training/Vegetable-Fruit/
-    - assets/assets/training/Seafood/
-    - assets/assets/training/Soup/
-    - assets/assets/training/Dessert/
-    - assets/assets/training/Egg/
-    - assets/assets/training/Dairy product/
 
   # An image asset can refer to one or more resolution-specific "variants", see
   # https://flutter.dev/to/resolution-aware-images

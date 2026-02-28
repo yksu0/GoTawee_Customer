@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../constants/app_colors.dart';
+import '../models/menu_item.dart';
+import '../models/cart_item.dart';
+import '../providers/cart_provider.dart';
+import '../widgets/cached_image.dart';
 
 class FoodDetailScreen extends StatefulWidget {
   const FoodDetailScreen({super.key});
@@ -11,45 +16,154 @@ class FoodDetailScreen extends StatefulWidget {
 
 class _FoodDetailScreenState extends State<FoodDetailScreen> {
   int quantity = 1;
-  int selectedSizeIndex = 1;
+  int selectedSizeIndex = 0;
   Set<int> selectedAddons = {};
   bool isFavorite = false;
   final TextEditingController _instructionsController = TextEditingController();
 
-  final double basePrice = 1249;
+  MenuItem? _menuItem;
+  String? _restaurantId;
+  String? _restaurantName;
+  bool _argsLoaded = false;
 
-  final List<Map<String, String>> sizes = [
-    {'name': 'Small', 'desc': '6 oz'},
-    {'name': 'Medium', 'desc': '8 oz'},
-    {'name': 'Large', 'desc': '12 oz'},
-  ];
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_argsLoaded) {
+      _argsLoaded = true;
+      final args = ModalRoute.of(context)?.settings.arguments;
+      if (args is Map<String, dynamic>) {
+        _menuItem = args['menuItem'] as MenuItem?;
+        _restaurantId = args['restaurantId'] as String?;
+        _restaurantName = args['restaurantName'] as String?;
+      }
+    }
+  }
 
-  final List<Map<String, dynamic>> addons = [
-    {'name': 'Extra Sauce', 'price': 100},
-    {'name': 'Garlic Butter', 'price': 150},
-    {'name': 'Grilled Mushrooms', 'price': 225},
-    {'name': 'Side Salad', 'price': 250},
-  ];
+  /// Build size options from customization_options if present,
+  /// otherwise show no size picker.
+  List<CustomizationOption> get _sizeOptions {
+    if (_menuItem == null) return [];
+    return _menuItem!.customizationOptions
+        .where((opt) => opt.name.toLowerCase().contains('size'))
+        .toList();
+  }
 
-  final List<Map<String, dynamic>> relatedItems = [
-    {'name': 'BBQ Ribs', 'price': 1149, 'image': 'assets/assets/training/Meat/90.jpg'},
-    {'name': 'Lamb Chops', 'price': 1449, 'image': 'assets/assets/training/Meat/91.jpg'},
-    {'name': 'Grilled Salmon', 'price': 1349, 'image': 'assets/assets/training/Meat/88.jpg'},
-    {'name': 'Pork Tenderloin', 'price': 1199, 'image': 'assets/assets/training/Meat/42.jpg'},
-  ];
+  /// Build addon options from customization_options if present.
+  List<CustomizationOption> get _addonOptions {
+    if (_menuItem == null) return [];
+    return _menuItem!.customizationOptions
+        .where((opt) => !opt.name.toLowerCase().contains('size'))
+        .toList();
+  }
 
   double get addonsTotal {
     double total = 0;
     for (var index in selectedAddons) {
-      total += addons[index]['price'] as int;
+      final allAddons = _flatAddons;
+      if (index < allAddons.length) {
+        total += allAddons[index]['price'] as double;
+      }
     }
     return total;
   }
 
+  /// Flatten addon options to a simple list of {name, price}
+  List<Map<String, dynamic>> get _flatAddons {
+    final list = <Map<String, dynamic>>[];
+    for (final opt in _addonOptions) {
+      for (final name in opt.options) {
+        list.add({
+          'name': name,
+          'price': opt.priceModifier ?? 0.0,
+        });
+      }
+    }
+    return list;
+  }
+
+  double get basePrice => _menuItem?.price ?? 0;
+
   double get totalPrice => (basePrice + addonsTotal) * quantity;
+
+  String get _selectedOptionsText {
+    final parts = <String>[];
+    // Size selection
+    if (_sizeOptions.isNotEmpty) {
+      for (final opt in _sizeOptions) {
+        if (selectedSizeIndex < opt.options.length) {
+          parts.add(opt.options[selectedSizeIndex]);
+        }
+      }
+    }
+    // Addons
+    final flatList = _flatAddons;
+    for (var i in selectedAddons) {
+      if (i < flatList.length) {
+        parts.add(flatList[i]['name'] as String);
+      }
+    }
+    return parts.join(' • ');
+  }
+
+  void _addToCart() {
+    if (_menuItem == null) return;
+
+    final cart = context.read<CartProvider>();
+    final cartItem = CartItem(
+      id: _menuItem!.id,
+      name: _menuItem!.name,
+      image: _menuItem!.imageUrl ?? '',
+      options: _selectedOptionsText,
+      price: basePrice + addonsTotal,
+      quantity: quantity,
+    );
+
+    cart.addItem(
+      cartItem,
+      restaurantId: _restaurantId,
+      restaurantName: _restaurantName,
+    );
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          'Added ${quantity}x ${_menuItem!.name} to cart!',
+          style: GoogleFonts.montserrat(),
+        ),
+        backgroundColor: AppColors.turfGreen,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_menuItem == null) {
+      return Scaffold(
+        backgroundColor: AppColors.porcelain,
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.error_outline, size: 64, color: Colors.grey),
+              const SizedBox(height: 16),
+              Text(
+                'Item not found',
+                style: GoogleFonts.montserrat(fontSize: 16, color: Colors.grey),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Go Back'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final item = _menuItem!;
     return Scaffold(
       backgroundColor: AppColors.porcelain,
       body: Stack(
@@ -57,8 +171,8 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
           SingleChildScrollView(
             child: Column(
               children: [
-                _buildImageSection(),
-                _buildContentSection(),
+                _buildImageSection(item),
+                _buildContentSection(item),
                 const SizedBox(height: 100),
               ],
             ),
@@ -69,20 +183,18 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
     );
   }
 
-  Widget _buildImageSection() {
+  Widget _buildImageSection(MenuItem item) {
     return Stack(
       children: [
         SizedBox(
           height: 300,
           width: double.infinity,
-          child: Image.asset(
-            'assets/assets/training/Meat/89.jpg',
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) => Container(
-              color: Colors.grey[300],
-              child: const Icon(Icons.fastfood, size: 80, color: Colors.grey),
-            ),
-          ),
+          child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+              ? CachedImage(imagePath: item.imageUrl!, fit: BoxFit.cover)
+              : Container(
+                  color: Colors.grey[300],
+                  child: const Icon(Icons.fastfood, size: 80, color: Colors.grey),
+                ),
         ),
         Container(
           height: 300,
@@ -139,7 +251,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
     );
   }
 
-  Widget _buildContentSection() {
+  Widget _buildContentSection(MenuItem item) {
     return Container(
       transform: Matrix4.translationValues(0, -20, 0),
       decoration: const BoxDecoration(
@@ -151,33 +263,38 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildHeader(),
+            _buildHeader(item),
             const SizedBox(height: 20),
-            _buildDescription(),
-            const SizedBox(height: 24),
-            _buildSizeOptions(),
-            const SizedBox(height: 24),
-            _buildAddons(),
-            const SizedBox(height: 24),
+            if (item.description != null) ...[
+              _buildDescription(item),
+              const SizedBox(height: 24),
+            ],
+            if (_sizeOptions.isNotEmpty) ...[
+              _buildSizeOptions(),
+              const SizedBox(height: 24),
+            ],
+            if (_flatAddons.isNotEmpty) ...[
+              _buildAddons(),
+              const SizedBox(height: 24),
+            ],
             _buildInstructions(),
             const SizedBox(height: 24),
-            _buildNutrition(),
-            const SizedBox(height: 24),
-            _buildAllergens(),
-            const SizedBox(height: 24),
-            _buildRelatedItems(),
+            if (item.calories != null) ...[
+              _buildNutrition(item),
+              const SizedBox(height: 24),
+            ],
           ],
         ),
       ),
     );
   }
 
-  Widget _buildHeader() {
+  Widget _buildHeader(MenuItem item) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Grilled Beef Steak',
+          item.name,
           style: GoogleFonts.montserrat(
             fontSize: 24,
             fontWeight: FontWeight.w700,
@@ -187,39 +304,70 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
         const SizedBox(height: 8),
         Row(
           children: [
-            const Icon(Icons.star, size: 18, color: AppColors.amberFlame),
-            const SizedBox(width: 4),
-            Text(
-              '4.9',
-              style: GoogleFonts.montserrat(
-                fontSize: 14,
-                fontWeight: FontWeight.w600,
-                color: AppColors.evergreen,
+            if (item.preparationTime != null) ...[
+              const Icon(Icons.access_time, size: 16, color: Color(0xFF999999)),
+              const SizedBox(width: 4),
+              Text(
+                '${item.preparationTime} min',
+                style: GoogleFonts.montserrat(
+                  fontSize: 13,
+                  color: const Color(0xFF999999),
+                ),
               ),
-            ),
-            Text(
-              ' (245 reviews)',
-              style: GoogleFonts.montserrat(
-                fontSize: 13,
-                color: const Color(0xFF999999),
+              const SizedBox(width: 12),
+            ],
+            if (item.spiceLevel != null) ...[
+              const Icon(Icons.local_fire_department, size: 16, color: Colors.orange),
+              const SizedBox(width: 4),
+              Text(
+                item.spiceLevel!,
+                style: GoogleFonts.montserrat(
+                  fontSize: 13,
+                  color: const Color(0xFF999999),
+                ),
               ),
-            ),
+              const SizedBox(width: 12),
+            ],
           ],
         ),
         const SizedBox(height: 8),
         Text(
-          '₱${basePrice.toStringAsFixed(0)}',
+          '₱${item.price.toStringAsFixed(0)}',
           style: GoogleFonts.montserrat(
             fontSize: 22,
             fontWeight: FontWeight.w700,
             color: AppColors.turfGreen,
           ),
         ),
+        if (item.dietaryTags.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: item.dietaryTags.map((tag) {
+              return Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: AppColors.turfGreen.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  tag,
+                  style: GoogleFonts.montserrat(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w500,
+                    color: AppColors.turfGreen,
+                  ),
+                ),
+              );
+            }).toList(),
+          ),
+        ],
       ],
     );
   }
 
-  Widget _buildDescription() {
+  Widget _buildDescription(MenuItem item) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -233,7 +381,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Premium quality beef steak grilled to perfection. Served with a side of seasonal vegetables and your choice of sauce. Our signature marinade includes herbs and spices that bring out the natural flavors of the meat.',
+          item.description!,
           style: GoogleFonts.montserrat(
             fontSize: 14,
             color: const Color(0xFF666666),
@@ -245,11 +393,13 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
   }
 
   Widget _buildSizeOptions() {
+    // For now, use the first size customization option
+    final sizeOpt = _sizeOptions.first;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Choose Size',
+          sizeOpt.name,
           style: GoogleFonts.montserrat(
             fontSize: 16,
             fontWeight: FontWeight.w600,
@@ -258,15 +408,15 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
         ),
         const SizedBox(height: 12),
         Row(
-          children: sizes.asMap().entries.map((entry) {
+          children: sizeOpt.options.asMap().entries.map((entry) {
             final index = entry.key;
-            final size = entry.value;
+            final label = entry.value;
             final isSelected = selectedSizeIndex == index;
             return Expanded(
               child: GestureDetector(
                 onTap: () => setState(() => selectedSizeIndex = index),
                 child: Container(
-                  margin: EdgeInsets.only(right: index < sizes.length - 1 ? 10 : 0),
+                  margin: EdgeInsets.only(right: index < sizeOpt.options.length - 1 ? 10 : 0),
                   padding: const EdgeInsets.symmetric(vertical: 14),
                   decoration: BoxDecoration(
                     color: isSelected ? AppColors.turfGreen : Colors.white,
@@ -276,24 +426,15 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
                       width: 2,
                     ),
                   ),
-                  child: Column(
-                    children: [
-                      Text(
-                        size['name']!,
-                        style: GoogleFonts.montserrat(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
-                          color: isSelected ? Colors.white : AppColors.evergreen,
-                        ),
+                  child: Center(
+                    child: Text(
+                      label,
+                      style: GoogleFonts.montserrat(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: isSelected ? Colors.white : AppColors.evergreen,
                       ),
-                      Text(
-                        size['desc']!,
-                        style: GoogleFonts.montserrat(
-                          fontSize: 12,
-                          color: isSelected ? Colors.white.withValues(alpha: 0.8) : const Color(0xFF999999),
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
                 ),
               ),
@@ -305,6 +446,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
   }
 
   Widget _buildAddons() {
+    final flatList = _flatAddons;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -317,7 +459,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
           ),
         ),
         const SizedBox(height: 12),
-        ...addons.asMap().entries.map((entry) {
+        ...flatList.asMap().entries.map((entry) {
           final index = entry.key;
           final addon = entry.value;
           final isSelected = selectedAddons.contains(index);
@@ -356,13 +498,14 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
                             color: AppColors.evergreen,
                           ),
                         ),
-                        Text(
-                          '+₱${addon['price']}',
-                          style: GoogleFonts.montserrat(
-                            fontSize: 13,
-                            color: AppColors.turfGreen,
+                        if ((addon['price'] as double) > 0)
+                          Text(
+                            '+₱${(addon['price'] as double).toStringAsFixed(0)}',
+                            style: GoogleFonts.montserrat(
+                              fontSize: 13,
+                              color: AppColors.turfGreen,
+                            ),
                           ),
-                        ),
                       ],
                     ),
                   ),
@@ -430,13 +573,13 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
     );
   }
 
-  Widget _buildNutrition() {
-    final nutrition = [
-      {'value': '450', 'label': 'Calories'},
-      {'value': '35g', 'label': 'Protein'},
-      {'value': '12g', 'label': 'Carbs'},
-      {'value': '28g', 'label': 'Fat'},
-    ];
+  Widget _buildNutrition(MenuItem item) {
+    final nutrition = <Map<String, String>>[];
+    if (item.calories != null) {
+      nutrition.add({'value': '${item.calories}', 'label': 'Calories'});
+    }
+
+    if (nutrition.isEmpty) return const SizedBox.shrink();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -451,7 +594,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
         ),
         const SizedBox(height: 12),
         Row(
-          children: nutrition.map((item) {
+          children: nutrition.map((n) {
             return Expanded(
               child: Container(
                 margin: const EdgeInsets.only(right: 8),
@@ -463,7 +606,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
                 child: Column(
                   children: [
                     Text(
-                      item['value']!,
+                      n['value']!,
                       style: GoogleFonts.montserrat(
                         fontSize: 18,
                         fontWeight: FontWeight.w700,
@@ -471,7 +614,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
                       ),
                     ),
                     Text(
-                      item['label']!,
+                      n['label']!,
                       style: GoogleFonts.montserrat(
                         fontSize: 11,
                         color: const Color(0xFF999999),
@@ -482,136 +625,6 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
               ),
             );
           }).toList(),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildAllergens() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'Allergen Information',
-          style: GoogleFonts.montserrat(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: AppColors.evergreen,
-          ),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            _buildAllergenTag('Contains Dairy'),
-            _buildAllergenTag('Contains Soy'),
-          ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildAllergenTag(String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppColors.amberFlame.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Icons.warning_amber, size: 16, color: Color(0xFFD4A017)),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: GoogleFonts.montserrat(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: const Color(0xFFD4A017),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRelatedItems() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          'You May Also Like',
-          style: GoogleFonts.montserrat(
-            fontSize: 16,
-            fontWeight: FontWeight.w600,
-            color: AppColors.evergreen,
-          ),
-        ),
-        const SizedBox(height: 12),
-        SizedBox(
-          height: 160,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            itemCount: relatedItems.length,
-            itemBuilder: (context, index) {
-              final item = relatedItems[index];
-              return Container(
-                width: 120,
-                margin: const EdgeInsets.only(right: 12),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    ClipRRect(
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-                      child: Image.asset(
-                        item['image'] as String,
-                        height: 90,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Container(
-                          height: 90,
-                          color: Colors.grey[200],
-                          child: const Icon(Icons.fastfood, color: Colors.grey),
-                        ),
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item['name'] as String,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.montserrat(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500,
-                              color: AppColors.evergreen,
-                            ),
-                          ),
-                          Text(
-                            '₱${item['price']}',
-                            style: GoogleFonts.montserrat(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.turfGreen,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            },
-          ),
         ),
       ],
     );
@@ -652,7 +665,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
                       height: 44,
                       alignment: Alignment.center,
                       child: Text(
-                        '−',
+                        '-',
                         style: GoogleFonts.montserrat(
                           fontSize: 20,
                           fontWeight: FontWeight.w600,
@@ -695,17 +708,7 @@ class _FoodDetailScreenState extends State<FoodDetailScreen> {
             const SizedBox(width: 12),
             Expanded(
               child: ElevatedButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Added ${quantity}x Grilled Beef Steak to cart!',
-                        style: GoogleFonts.montserrat(),
-                      ),
-                      backgroundColor: AppColors.turfGreen,
-                    ),
-                  );
-                },
+                onPressed: _addToCart,
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.turfGreen,
                   padding: const EdgeInsets.symmetric(vertical: 14),

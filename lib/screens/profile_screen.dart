@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../constants/app_colors.dart';
+import '../constants/app_routes.dart';
+import '../providers/user_provider.dart';
 import '../widgets/skeleton_loader.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -20,7 +23,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<void> _loadProfile() async {
-    await Future.delayed(const Duration(milliseconds: 1000));
+    final userProvider = context.read<UserProvider>();
+    if (userProvider.user == null) {
+      await userProvider.refreshProfile();
+    }
     if (mounted) setState(() => _isLoading = false);
   }
 
@@ -120,6 +126,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildUserCard() {
+    final user = context.watch<UserProvider>().user;
+    final displayName = user?.fullName ?? 'Guest';
+    final displayEmail = user?.email ?? '';
+    final initials = (user != null && user.firstName.isNotEmpty && user.lastName.isNotEmpty)
+        ? user.initials
+        : 'G';
+    final memberSince = user != null
+        ? 'Member since ${_formatDate(user.createdAt)}'
+        : '';
+
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 20),
       padding: const EdgeInsets.all(20),
@@ -152,7 +168,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
                 child: Center(
                   child: Text(
-                    'JD',
+                    initials,
                     style: GoogleFonts.montserrat(
                       fontSize: 24,
                       fontWeight: FontWeight.w700,
@@ -185,7 +201,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Juan Dela Cruz',
+                  displayName,
                   style: GoogleFonts.montserrat(
                     fontSize: 18,
                     fontWeight: FontWeight.w600,
@@ -193,32 +209,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   ),
                 ),
                 Text(
-                  'juan.delacruz@email.com',
+                  displayEmail,
                   style: GoogleFonts.montserrat(
                     fontSize: 13,
                     color: Colors.white.withValues(alpha: 0.8),
                   ),
                 ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Icon(Icons.calendar_today, size: 12, color: Colors.white.withValues(alpha: 0.7)),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Member since Nov 2024',
-                      style: GoogleFonts.montserrat(
-                        fontSize: 11,
-                        color: Colors.white.withValues(alpha: 0.7),
+                if (memberSince.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Icon(Icons.calendar_today, size: 12, color: Colors.white.withValues(alpha: 0.7)),
+                      const SizedBox(width: 4),
+                      Text(
+                        memberSince,
+                        style: GoogleFonts.montserrat(
+                          fontSize: 11,
+                          color: Colors.white.withValues(alpha: 0.7),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
         ],
       ),
     );
+  }
+
+  String _formatDate(DateTime date) {
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    return '${months[date.month - 1]} ${date.year}';
   }
 
   Widget _buildStatsSection() {
@@ -568,7 +591,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _showLogoutDialog() {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Text(
           'Logout Confirmation',
@@ -580,13 +603,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: Text('Cancel', style: GoogleFonts.montserrat(color: Colors.grey)),
           ),
           TextButton(
-            onPressed: () {
-              Navigator.pop(context);
-              Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await context.read<UserProvider>().logout();
+              if (mounted) {
+                Navigator.pushNamedAndRemoveUntil(context, AppRoutes.login, (route) => false);
+              }
             },
             child: Text('Logout', style: GoogleFonts.montserrat(color: Colors.red)),
           ),

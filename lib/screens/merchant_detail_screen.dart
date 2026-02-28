@@ -1,6 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:provider/provider.dart';
 import '../constants/app_colors.dart';
+import '../constants/app_routes.dart';
+import '../models/menu_item.dart';
+import '../models/cart_item.dart';
+import '../models/restaurant.dart';
+import '../providers/cart_provider.dart';
+import '../repositories/menu_repository.dart';
+import '../repositories/restaurant_repository.dart';
+import '../widgets/cached_image.dart';
+import '../widgets/skeleton_loader.dart';
 
 class MerchantDetailScreen extends StatefulWidget {
   const MerchantDetailScreen({super.key});
@@ -11,143 +21,254 @@ class MerchantDetailScreen extends StatefulWidget {
 
 class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
   bool _isFavorite = false;
-  int _cartCount = 0;
-  double _cartTotal = 0;
-  int _selectedCategoryIndex = 0; // 0: All, 1: Popular, 2: Rice, 3: Noodles, 4: Seafood, 5: Desserts
+  int _selectedCategoryIndex = 0;
   final Set<String> _animatingItems = {};
 
-  final List<Map<String, String>> _categories = const [
-    {'key': 'all', 'label': 'All Menu'},
-    {'key': 'popular', 'label': 'Popular'},
-    {'key': 'rice', 'label': 'Rice Dishes'},
-    {'key': 'noodles', 'label': 'Noodles'},
-    {'key': 'seafood', 'label': 'Seafood'},
-    {'key': 'desserts', 'label': 'Desserts'},
-  ];
+  final MenuRepository _menuRepo = MenuRepository();
+  final RestaurantRepository _restaurantRepo = RestaurantRepository();
 
-  final List<Map<String, dynamic>> _popularItems = const [
-    {
-      'name': 'Chicken Adobo Rice',
-      'description': 'Savory Filipino chicken adobo served with garlic rice and vegetables',
-      'price': 249,
-      'image': 'assets/assets/training/Rice/1.jpg',
-      'category': 'rice',
-    },
-    {
-      'name': 'Beef Tapa Rice',
-      'description': 'Marinated beef tapa with fried egg, garlic rice, and tomatoes',
-      'price': 299,
-      'image': 'assets/assets/training/Rice/5.jpg',
-      'category': 'rice',
-    },
-    {
-      'name': 'Grilled Bangus',
-      'description': 'Filipino milkfish grilled to perfection with special sauce',
-      'price': 349,
-      'image': 'assets/assets/training/Seafood/12.jpg',
-      'category': 'seafood',
-    },
-  ];
+  bool _isLoading = true;
+  String? _error;
+  Restaurant? _restaurant;
+  List<MenuCategory> _categories = [];
+  List<MenuItem> _allMenuItems = [];
+  String? _restaurantId;
+  bool _argsLoaded = false;
 
-  final List<Map<String, dynamic>> _riceDishes = const [
-    {
-      'name': 'Pork Sisig Rice',
-      'description': 'Sizzling sisig served with steamed rice and egg on top',
-      'price': 279,
-      'image': 'assets/assets/training/Rice/8.jpg',
-      'category': 'rice',
-    },
-    {
-      'name': 'Fried Chicken Rice',
-      'description': 'Crispy fried chicken with java rice and gravy',
-      'price': 229,
-      'image': 'assets/assets/training/Rice/15.jpg',
-      'category': 'rice',
-    },
-  ];
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_argsLoaded) {
+      _argsLoaded = true;
+      final args = ModalRoute.of(context)?.settings.arguments;
+      if (args is Map<String, dynamic>) {
+        _restaurantId = args['restaurantId'] as String?;
+      }
+      _loadData();
+    }
+  }
 
-  final List<Map<String, dynamic>> _noodles = const [
-    {
-      'name': 'Pancit Canton',
-      'description': 'Filipino stir-fried noodles with vegetables and meat',
-      'price': 199,
-      'image': 'assets/assets/training/Noodles-Pasta/8.jpg',
-      'category': 'noodles',
-    },
-  ];
+  Future<void> _loadData() async {
+    if (_restaurantId == null) {
+      setState(() {
+        _error = 'No restaurant specified';
+        _isLoading = false;
+      });
+      return;
+    }
 
-  void _addToCart(String name, int price) {
-    setState(() {
-      _cartCount += 1;
-      _cartTotal += price;
-      _animatingItems.add(name);
-    });
+    try {
+      final results = await Future.wait([
+        _restaurantRepo.getRestaurantById(_restaurantId!),
+        _menuRepo.getRestaurantCategories(_restaurantId!),
+        _menuRepo.getRestaurantMenuItems(_restaurantId!),
+      ]);
 
-    Future.delayed(const Duration(milliseconds: 900), () {
       if (!mounted) return;
       setState(() {
-        _animatingItems.remove(name);
+        _restaurant = results[0] as Restaurant?;
+        _categories = results[1] as List<MenuCategory>;
+        _allMenuItems = results[2] as List<MenuItem>;
+        _isLoading = false;
       });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Failed to load restaurant data';
+        _isLoading = false;
+      });
+    }
+  }
+
+  List<MenuItem> get _filteredItems {
+    if (_selectedCategoryIndex == 0) return _allMenuItems;
+    if (_selectedCategoryIndex - 1 < _categories.length) {
+      final categoryId = _categories[_selectedCategoryIndex - 1].id;
+      return _allMenuItems.where((item) => item.categoryId == categoryId).toList();
+    }
+    return _allMenuItems;
+  }
+
+  void _addToCart(MenuItem item) {
+    final cart = context.read<CartProvider>();
+    final cartItem = CartItem(
+      id: item.id,
+      name: item.name,
+      image: item.imageUrl ?? '',
+      options: '',
+      price: item.price,
+      quantity: 1,
+    );
+    cart.addItem(
+      cartItem,
+      restaurantId: _restaurantId,
+      restaurantName: _restaurant?.restaurantName,
+    );
+
+    setState(() => _animatingItems.add(item.id));
+    Future.delayed(const Duration(milliseconds: 900), () {
+      if (!mounted) return;
+      setState(() => _animatingItems.remove(item.id));
     });
   }
 
-  bool _isItemAnimating(String name) => _animatingItems.contains(name);
+  bool _isItemAnimating(String id) => _animatingItems.contains(id);
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return Scaffold(
+        backgroundColor: AppColors.porcelain,
+        body: SafeArea(
+          child: Column(
+            children: [
+              _buildLoadingHeader(),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    children: List.generate(5, (_) => SkeletonLayouts.cartItem()),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_error != null || _restaurant == null) {
+      return Scaffold(
+        backgroundColor: AppColors.porcelain,
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(Icons.error_outline, size: 64, color: Colors.grey),
+              const SizedBox(height: 16),
+              Text(
+                _error ?? 'Restaurant not found',
+                style: GoogleFonts.montserrat(fontSize: 16, color: Colors.grey),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Go Back'),
+                  ),
+                  const SizedBox(width: 12),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      setState(() {
+                        _isLoading = true;
+                        _error = null;
+                      });
+                      _loadData();
+                    },
+                    icon: const Icon(Icons.refresh, size: 18),
+                    label: const Text('Retry'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return Scaffold(
       backgroundColor: AppColors.porcelain,
       body: Stack(
         children: [
-          Positioned.fill(child: _buildBackground()),
+          Positioned.fill(child: Container(color: AppColors.porcelain)),
           SafeArea(
             child: Column(
               children: [
                 _buildHero(),
                 Expanded(
-                  child: SingleChildScrollView(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        _buildMerchantInfo(),
-                        _buildCategoryTabs(),
-                        _buildMenuSection(),
-                        _buildReviewsSection(),
-                        _buildInfoSection(),
+                  child: RefreshIndicator(
+                    color: AppColors.turfGreen,
+                    onRefresh: _loadData,
+                    child: SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          _buildMerchantInfo(),
+                          _buildCategoryTabs(),
+                          _buildMenuSection(),
+                          _buildReviewsSection(),
+                          _buildInfoSection(),
                         const SizedBox(height: 100),
                       ],
                     ),
+                  ),
                   ),
                 ),
               ],
             ),
           ),
-          if (_cartCount > 0) _buildBottomCartBar(),
+          Consumer<CartProvider>(
+            builder: (context, cart, _) {
+              if (cart.isNotEmpty) return _buildBottomCartBar(cart);
+              return const SizedBox.shrink();
+            },
+          ),
           _buildFloatingNav(),
         ],
       ),
     );
   }
 
-  Widget _buildBackground() {
-    return Container(color: AppColors.porcelain);
+  Widget _buildLoadingHeader() {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          GestureDetector(
+            onTap: () => Navigator.pop(context),
+            child: Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(Icons.arrow_back, color: AppColors.evergreen),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Text(
+            'Loading...',
+            style: GoogleFonts.montserrat(
+              fontSize: 18,
+              fontWeight: FontWeight.w600,
+              color: AppColors.evergreen,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildHero() {
+    final imageUrl = _restaurant?.imageUrl;
     return SizedBox(
       height: 260,
       width: double.infinity,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset(
-            'assets/assets/training/Rice/0.jpg',
-            fit: BoxFit.cover,
-            errorBuilder: (context, error, stackTrace) => Container(
+          if (imageUrl != null && imageUrl.isNotEmpty)
+            CachedImage(imagePath: imageUrl, fit: BoxFit.cover)
+          else
+            Container(
               color: Colors.grey[300],
               child: const Icon(Icons.restaurant, size: 72, color: Colors.grey),
             ),
-          ),
           Container(
             decoration: BoxDecoration(
               gradient: LinearGradient(
@@ -180,7 +301,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
                             ScaffoldMessenger.of(context).showSnackBar(
                               SnackBar(
                                 content: Text(
-                                  'Share: Golden Spoon Restaurant',
+                                  'Share: ${_restaurant?.restaurantName ?? ''}',
                                   style: GoogleFonts.montserrat(),
                                 ),
                               ),
@@ -233,6 +354,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
   }
 
   Widget _buildMerchantInfo() {
+    final r = _restaurant!;
     return Container(
       transform: Matrix4.translationValues(0, -16, 0),
       decoration: const BoxDecoration(
@@ -244,7 +366,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Golden Spoon Restaurant',
+            r.restaurantName,
             style: GoogleFonts.montserrat(
               fontSize: 24,
               fontWeight: FontWeight.w700,
@@ -252,13 +374,14 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          Text(
-            'Asian Cuisine • Rice Dishes • Filipino',
-            style: GoogleFonts.montserrat(
-              fontSize: 13,
-              color: const Color(0xFF777777),
+          if (r.description != null)
+            Text(
+              r.description!,
+              style: GoogleFonts.montserrat(
+                fontSize: 13,
+                color: const Color(0xFF777777),
+              ),
             ),
-          ),
           const SizedBox(height: 14),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -266,8 +389,8 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
               _buildMetaItem(
                 icon: Icons.star,
                 iconColor: AppColors.amberFlame,
-                value: '4.8',
-                label: 'Rating',
+                value: r.rating?.toStringAsFixed(1) ?? 'N/A',
+                label: r.totalRatings != null ? '${r.totalRatings} reviews' : 'Rating',
               ),
               _buildMetaItem(
                 icon: Icons.access_time,
@@ -276,7 +399,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
               ),
               _buildMetaItem(
                 icon: Icons.place,
-                value: '1.2 km',
+                value: '---',
                 label: 'Distance',
               ),
             ],
@@ -287,26 +410,18 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
               Container(
                 width: 10,
                 height: 10,
-                decoration: const BoxDecoration(
-                  color: AppColors.turfGreen,
+                decoration: BoxDecoration(
+                  color: r.isActive ? AppColors.turfGreen : Colors.red,
                   shape: BoxShape.circle,
                 ),
               ),
               const SizedBox(width: 6),
               Text(
-                'Open Now',
+                r.isActive ? 'Open Now' : 'Closed',
                 style: GoogleFonts.montserrat(
                   fontSize: 13,
                   fontWeight: FontWeight.w600,
-                  color: AppColors.turfGreen,
-                ),
-              ),
-              const SizedBox(width: 6),
-              Text(
-                '• Closes at 10:00 PM',
-                style: GoogleFonts.montserrat(
-                  fontSize: 12,
-                  color: const Color(0xFF777777),
+                  color: r.isActive ? AppColors.turfGreen : Colors.red,
                 ),
               ),
             ],
@@ -357,21 +472,22 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
   }
 
   Widget _buildCategoryTabs() {
+    final tabItems = <Map<String, String>>[
+      {'key': 'all', 'label': 'All Menu'},
+      ..._categories.map((c) => {'key': c.id, 'label': c.name}),
+    ];
+
     return SizedBox(
       height: 44,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: _categories.length,
+        itemCount: tabItems.length,
         itemBuilder: (context, index) {
-          final cat = _categories[index];
+          final cat = tabItems[index];
           final isSelected = _selectedCategoryIndex == index;
           return GestureDetector(
-            onTap: () {
-              setState(() {
-                _selectedCategoryIndex = index;
-              });
-            },
+            onTap: () => setState(() => _selectedCategoryIndex = index),
             child: Container(
               margin: const EdgeInsets.only(right: 8),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -398,60 +514,95 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
   }
 
   Widget _buildMenuSection() {
+    final items = _filteredItems;
+
+    if (items.isEmpty) {
+      return Padding(
+        padding: const EdgeInsets.all(32),
+        child: Center(
+          child: Text(
+            'No menu items available',
+            style: GoogleFonts.montserrat(fontSize: 14, color: Colors.grey),
+          ),
+        ),
+      );
+    }
+
+    // Group items by category for "All Menu" view
+    if (_selectedCategoryIndex == 0 && _categories.isNotEmpty) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: _buildGroupedMenu(),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if (_selectedCategoryIndex == 0 || _selectedCategoryIndex == 1)
-            _buildMenuCategory('Popular Items', _popularItems),
-          if (_selectedCategoryIndex == 0 || _selectedCategoryIndex == 2)
-            _buildMenuCategory('Rice Dishes', _riceDishes),
-          if (_selectedCategoryIndex == 0 || _selectedCategoryIndex == 3)
-            _buildMenuCategory('Noodles', _noodles),
-        ],
+        children: items.map((item) => _buildMenuItemCard(item)).toList(),
       ),
     );
   }
 
-  Widget _buildMenuCategory(String title, List<Map<String, dynamic>> items) {
-    if (items.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 20),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            title,
-            style: GoogleFonts.montserrat(
-              fontSize: 18,
-              fontWeight: FontWeight.w600,
-              color: AppColors.evergreen,
-            ),
+  List<Widget> _buildGroupedMenu() {
+    final widgets = <Widget>[];
+    for (final cat in _categories) {
+      final catItems = _allMenuItems.where((i) => i.categoryId == cat.id).toList();
+      if (catItems.isEmpty) continue;
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                cat.name,
+                style: GoogleFonts.montserrat(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.evergreen,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ...catItems.map((item) => _buildMenuItemCard(item)),
+            ],
           ),
-          const SizedBox(height: 12),
-          Column(
-            children: items
-                .map((item) => _buildMenuItemCard(
-                      name: item['name'] as String,
-                      description: item['description'] as String,
-                      price: item['price'] as int,
-                      imagePath: item['image'] as String,
-                    ))
-                .toList(),
+        ),
+      );
+    }
+    // Items without a category
+    final uncategorized = _allMenuItems.where((i) => i.categoryId == null).toList();
+    if (uncategorized.isNotEmpty) {
+      widgets.add(
+        Padding(
+          padding: const EdgeInsets.only(bottom: 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Other',
+                style: GoogleFonts.montserrat(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.evergreen,
+                ),
+              ),
+              const SizedBox(height: 12),
+              ...uncategorized.map((item) => _buildMenuItemCard(item)),
+            ],
           ),
-        ],
-      ),
-    );
+        ),
+      );
+    }
+    return widgets;
   }
 
-  Widget _buildMenuItemCard({
-    required String name,
-    required String description,
-    required int price,
-    required String imagePath,
-  }) {
-    final isAnimating = _isItemAnimating(name);
+  Widget _buildMenuItemCard(MenuItem item) {
+    final isAnimating = _isItemAnimating(item.id);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -464,7 +615,15 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
         onTap: () {
-          Navigator.pushNamed(context, '/food-detail');
+          Navigator.pushNamed(
+            context,
+            AppRoutes.foodDetail,
+            arguments: {
+              'menuItem': item,
+              'restaurantId': _restaurantId,
+              'restaurantName': _restaurant?.restaurantName,
+            },
+          );
         },
         child: Padding(
           padding: const EdgeInsets.all(12),
@@ -472,17 +631,15 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
             children: [
               ClipRRect(
                 borderRadius: BorderRadius.circular(12),
-                child: Image.asset(
-                  imagePath,
+                child: SizedBox(
                   width: 80,
                   height: 80,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Container(
-                    width: 80,
-                    height: 80,
-                    color: Colors.grey[200],
-                    child: const Icon(Icons.fastfood, color: Colors.grey),
-                  ),
+                  child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+                      ? CachedImage(imagePath: item.imageUrl!, fit: BoxFit.cover)
+                      : Container(
+                          color: Colors.grey[200],
+                          child: const Icon(Icons.fastfood, color: Colors.grey),
+                        ),
                 ),
               ),
               const SizedBox(width: 12),
@@ -491,7 +648,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      name,
+                      item.name,
                       style: GoogleFonts.montserrat(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
@@ -499,21 +656,22 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
                       ),
                     ),
                     const SizedBox(height: 4),
-                    Text(
-                      description,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: GoogleFonts.montserrat(
-                        fontSize: 12,
-                        color: const Color(0xFF777777),
+                    if (item.description != null)
+                      Text(
+                        item.description!,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: GoogleFonts.montserrat(
+                          fontSize: 12,
+                          color: const Color(0xFF777777),
+                        ),
                       ),
-                    ),
                     const SizedBox(height: 8),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(
-                          '₱$price',
+                          '₱${item.price.toStringAsFixed(0)}',
                           style: GoogleFonts.montserrat(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
@@ -521,9 +679,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
                           ),
                         ),
                         GestureDetector(
-                          onTap: () {
-                            _addToCart(name, price);
-                          },
+                          onTap: () => _addToCart(item),
                           child: Container(
                             width: 32,
                             height: 32,
@@ -551,6 +707,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
   }
 
   Widget _buildReviewsSection() {
+    final r = _restaurant!;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Column(
@@ -593,7 +750,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '4.8',
+                      r.rating?.toStringAsFixed(1) ?? '---',
                       style: GoogleFonts.montserrat(
                         fontSize: 28,
                         fontWeight: FontWeight.w700,
@@ -602,20 +759,20 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
                     ),
                     Row(
                       children: List.generate(5, (index) {
-                        final isFilled = index < 4;
+                        final filled = r.rating != null && index < r.rating!.round();
                         return Padding(
                           padding: const EdgeInsets.only(right: 2),
                           child: Icon(
                             Icons.star,
                             size: 16,
-                            color: isFilled ? AppColors.amberFlame : const Color(0xFFE0E0E0),
+                            color: filled ? AppColors.amberFlame : const Color(0xFFE0E0E0),
                           ),
                         );
                       }),
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '245 reviews',
+                      '${r.totalRatings ?? 0} reviews',
                       style: GoogleFonts.montserrat(
                         fontSize: 12,
                         color: const Color(0xFF777777),
@@ -623,167 +780,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
                     ),
                   ],
                 ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    children: [
-                      _buildRatingBarRow(5, 75, 184),
-                      _buildRatingBarRow(4, 15, 37),
-                      _buildRatingBarRow(3, 6, 15),
-                      _buildRatingBarRow(2, 3, 7),
-                      _buildRatingBarRow(1, 1, 2),
-                    ],
-                  ),
-                ),
               ],
-            ),
-          ),
-          const SizedBox(height: 14),
-          _buildReviewCard(
-            initials: 'JD',
-            name: 'Juan Dela Cruz',
-            rating: '5.0',
-            text:
-                'Amazing food! The Chicken Adobo Rice was absolutely delicious. Great portion sizes and very affordable. Will definitely order again!',
-            date: '2 days ago',
-          ),
-          _buildReviewCard(
-            initials: 'MS',
-            name: 'Maria Santos',
-            rating: '4.5',
-            text:
-                'Fast delivery and food arrived hot. The beef tapa was tender and flavorful. My new favorite restaurant!',
-            date: '1 week ago',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildRatingBarRow(int star, double percent, int count) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
-      child: Row(
-        children: [
-          Text(
-            '$star',
-            style: GoogleFonts.montserrat(fontSize: 11, color: const Color(0xFF777777)),
-          ),
-          const SizedBox(width: 4),
-          Expanded(
-            child: Container(
-              height: 6,
-              decoration: BoxDecoration(
-                color: const Color(0xFFF0F0F0),
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: FractionallySizedBox(
-                alignment: Alignment.centerLeft,
-                widthFactor: percent / 100,
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.turfGreen,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            '$count',
-            style: GoogleFonts.montserrat(fontSize: 11, color: const Color(0xFF777777)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildReviewCard({
-    required String initials,
-    required String name,
-    required String rating,
-    required String text,
-    required String date,
-  }) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(color: Colors.black.withValues(alpha: 0.04), blurRadius: 8),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 32,
-                    height: 32,
-                    decoration: BoxDecoration(
-                      color: AppColors.turfGreen.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: Center(
-                      child: Text(
-                        initials,
-                        style: GoogleFonts.montserrat(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.evergreen,
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Text(
-                    name,
-                    style: GoogleFonts.montserrat(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w500,
-                      color: AppColors.evergreen,
-                    ),
-                  ),
-                ],
-              ),
-              Row(
-                children: [
-                  const Icon(Icons.star, size: 14, color: AppColors.amberFlame),
-                  const SizedBox(width: 4),
-                  Text(
-                    rating,
-                    style: GoogleFonts.montserrat(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.evergreen,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            text,
-            style: GoogleFonts.montserrat(
-              fontSize: 12,
-              color: const Color(0xFF555555),
-              height: 1.5,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            date,
-            style: GoogleFonts.montserrat(
-              fontSize: 11,
-              color: const Color(0xFF999999),
             ),
           ),
         ],
@@ -792,6 +789,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
   }
 
   Widget _buildInfoSection() {
+    final r = _restaurant!;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       child: Column(
@@ -807,19 +805,19 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
           ),
           const SizedBox(height: 12),
           _buildInfoItem(
-            icon: Icons.access_time,
-            label: 'Opening Hours',
-            value: 'Monday - Sunday\n10:00 AM - 10:00 PM',
-          ),
-          _buildInfoItem(
             icon: Icons.place_outlined,
             label: 'Address',
-            value: '123 Main Street, Downtown\nMetro Manila, Philippines',
+            value: r.address,
           ),
           _buildInfoItem(
             icon: Icons.phone,
             label: 'Contact Number',
-            value: '+63 912 345 6789',
+            value: r.phone,
+          ),
+          _buildInfoItem(
+            icon: Icons.email_outlined,
+            label: 'Email',
+            value: r.email,
           ),
         ],
       ),
@@ -883,7 +881,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
     );
   }
 
-  Widget _buildBottomCartBar() {
+  Widget _buildBottomCartBar(CartProvider cart) {
     return Positioned(
       left: 0,
       right: 0,
@@ -906,9 +904,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
           ],
         ),
         child: GestureDetector(
-          onTap: () {
-            Navigator.pushNamed(context, '/cart');
-          },
+          onTap: () => Navigator.pushNamed(context, AppRoutes.cart),
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
@@ -929,7 +925,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
                       ),
                       child: Center(
                         child: Text(
-                          '$_cartCount',
+                          '${cart.itemCount}',
                           style: GoogleFonts.montserrat(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -950,7 +946,7 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
                   ],
                 ),
                 Text(
-                  '₱${_cartTotal.toStringAsFixed(0)}',
+                  '₱${cart.subtotal.toStringAsFixed(0)}',
                   style: GoogleFonts.montserrat(
                     fontSize: 16,
                     fontWeight: FontWeight.w700,
@@ -994,29 +990,27 @@ class _MerchantDetailScreenState extends State<MerchantDetailScreen> {
                   icon: Icons.home_outlined,
                   label: 'Home',
                   onTap: () {
-                    Navigator.pushNamedAndRemoveUntil(context, '/home', (route) => false);
+                    Navigator.pushNamedAndRemoveUntil(
+                      context,
+                      AppRoutes.home,
+                      (route) => false,
+                    );
                   },
                 ),
                 _buildNavItem(
                   icon: Icons.search,
                   label: 'Search',
-                  onTap: () {
-                    Navigator.pushNamed(context, '/search');
-                  },
+                  onTap: () => Navigator.pushNamed(context, AppRoutes.search),
                 ),
                 _buildNavItem(
                   icon: Icons.receipt_long_outlined,
                   label: 'Orders',
-                  onTap: () {
-                    Navigator.pushNamed(context, '/orders');
-                  },
+                  onTap: () => Navigator.pushNamed(context, AppRoutes.orders),
                 ),
                 _buildNavItem(
                   icon: Icons.person_outline,
                   label: 'Profile',
-                  onTap: () {
-                    Navigator.pushNamed(context, '/profile');
-                  },
+                  onTap: () => Navigator.pushNamed(context, AppRoutes.profile),
                 ),
               ],
             ),

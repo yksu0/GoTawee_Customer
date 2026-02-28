@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'dart:async';
 import '../constants/app_colors.dart';
+import '../constants/app_routes.dart';
+import '../models/restaurant.dart';
+import '../repositories/menu_repository.dart';
+import '../repositories/restaurant_repository.dart';
 
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
@@ -11,10 +16,19 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final MenuRepository _menuRepo = MenuRepository();
+  final RestaurantRepository _restaurantRepo = RestaurantRepository();
+
   String selectedFilter = 'all';
-  List<String> recentSearches = ['Chicken Adobo', 'Burger Palace', 'Pancit Canton'];
+  List<String> recentSearches = [];
   bool isSearching = false;
-  List<Map<String, dynamic>> searchResults = [];
+  bool _isLoading = false;
+
+  // Search results
+  List<RecommendedItem> _menuResults = [];
+  List<Restaurant> _restaurantResults = [];
+
+  Timer? _debounce;
 
   final List<Map<String, String>> popularSearches = [
     {'icon': '🍕', 'name': 'Pizza'},
@@ -25,38 +39,60 @@ class _SearchScreenState extends State<SearchScreen> {
     {'icon': '🍚', 'name': 'Rice'},
   ];
 
-  final List<String> filters = ['All', 'Food', 'Restaurants', 'Rice', 'Noodles', 'Fried', 'Seafood'];
+  final List<String> filters = ['All', 'Food', 'Restaurants'];
 
-  final List<Map<String, dynamic>> allItems = [
-    {'name': 'Chicken Adobo Rice', 'type': 'food', 'category': 'rice', 'price': 199, 'rating': 4.8, 'image': 'assets/assets/training/Rice/1.jpg'},
-    {'name': 'Beef Tapa Rice', 'type': 'food', 'category': 'rice', 'price': 249, 'rating': 4.7, 'image': 'assets/assets/training/Rice/5.jpg'},
-    {'name': 'Pancit Canton', 'type': 'food', 'category': 'noodles', 'price': 145, 'rating': 4.5, 'image': 'assets/assets/training/Noodles-Pasta/25.jpg'},
-    {'name': 'Fried Chicken', 'type': 'food', 'category': 'fried', 'price': 189, 'rating': 4.6, 'image': 'assets/assets/training/Fried food/15.jpg'},
-    {'name': 'Golden Spoon Restaurant', 'type': 'restaurants', 'cuisine': 'Filipino', 'rating': 4.8, 'image': 'assets/assets/training/Rice/0.jpg'},
-    {'name': 'Burger Palace', 'type': 'restaurants', 'cuisine': 'American', 'rating': 4.6, 'image': 'assets/assets/training/Fried food/78.jpg'},
-    {'name': 'Pasta Paradise', 'type': 'restaurants', 'cuisine': 'Italian', 'rating': 4.7, 'image': 'assets/assets/training/Noodles-Pasta/88.jpg'},
-    {'name': 'Grilled Salmon', 'type': 'food', 'category': 'seafood', 'price': 399, 'rating': 4.9, 'image': 'assets/assets/training/Meat/89.jpg'},
-  ];
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _searchController.dispose();
+    super.dispose();
+  }
 
-  void performSearch(String query) {
+  void _onSearchChanged(String query) {
+    _debounce?.cancel();
     if (query.isEmpty) {
       setState(() {
         isSearching = false;
-        searchResults = [];
+        _menuResults = [];
+        _restaurantResults = [];
       });
       return;
     }
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      _performSearch(query);
+    });
+  }
+
+  Future<void> _performSearch(String query) async {
+    if (query.isEmpty) return;
 
     setState(() {
       isSearching = true;
-      searchResults = allItems.where((item) {
-        final matchesQuery = item['name'].toString().toLowerCase().contains(query.toLowerCase());
-        final matchesFilter = selectedFilter == 'all' ||
-            item['type'] == selectedFilter ||
-            item['category'] == selectedFilter;
-        return matchesQuery && matchesFilter;
-      }).toList();
+      _isLoading = true;
     });
+
+    try {
+      final futures = await Future.wait([
+        (selectedFilter == 'restaurants')
+            ? Future.value(<RecommendedItem>[])
+            : _menuRepo.globalSearchMenuItems(query),
+        (selectedFilter == 'food')
+            ? Future.value(<Restaurant>[])
+            : _restaurantRepo.searchRestaurants(query),
+      ]);
+
+      if (mounted) {
+        setState(() {
+          _menuResults = futures[0] as List<RecommendedItem>;
+          _restaurantResults = futures[1] as List<Restaurant>;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   void searchFor(String query) {
@@ -67,7 +103,7 @@ class _SearchScreenState extends State<SearchScreen> {
         if (recentSearches.length > 5) recentSearches.removeLast();
       });
     }
-    performSearch(query);
+    _performSearch(query);
   }
 
   void removeRecent(String query) {
@@ -75,6 +111,8 @@ class _SearchScreenState extends State<SearchScreen> {
       recentSearches.remove(query);
     });
   }
+
+  int get _totalResults => _menuResults.length + _restaurantResults.length;
 
   @override
   Widget build(BuildContext context) {
@@ -128,7 +166,7 @@ class _SearchScreenState extends State<SearchScreen> {
               child: TextField(
                 controller: _searchController,
                 autofocus: true,
-                onChanged: performSearch,
+                onChanged: _onSearchChanged,
                 style: GoogleFonts.montserrat(fontSize: 14),
                 decoration: InputDecoration(
                   hintText: 'Search for food or restaurants...',
@@ -138,7 +176,7 @@ class _SearchScreenState extends State<SearchScreen> {
                       ? GestureDetector(
                           onTap: () {
                             _searchController.clear();
-                            performSearch('');
+                            _onSearchChanged('');
                           },
                           child: const Icon(Icons.close, color: Color(0xFF999999)),
                         )
@@ -167,7 +205,9 @@ class _SearchScreenState extends State<SearchScreen> {
           return GestureDetector(
             onTap: () {
               setState(() => selectedFilter = filter.toLowerCase());
-              performSearch(_searchController.text);
+              if (_searchController.text.isNotEmpty) {
+                _performSearch(_searchController.text);
+              }
             },
             child: Container(
               margin: const EdgeInsets.only(right: 8),
@@ -310,7 +350,13 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   Widget _buildSearchResults() {
-    if (searchResults.isEmpty) {
+    if (_isLoading) {
+      return const Center(
+        child: CircularProgressIndicator(color: AppColors.turfGreen),
+      );
+    }
+
+    if (_totalResults == 0) {
       return _buildEmptyState();
     }
 
@@ -322,55 +368,62 @@ class _SearchScreenState extends State<SearchScreen> {
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Found ${searchResults.length} results',
-                style: GoogleFonts.montserrat(
-                  fontSize: 14,
-                  color: const Color(0xFF666666),
-                ),
-              ),
-              GestureDetector(
-                onTap: () {},
-                child: Row(
-                  children: [
-                    const Icon(Icons.sort, size: 18, color: AppColors.turfGreen),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Sort',
-                      style: GoogleFonts.montserrat(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: AppColors.turfGreen,
-                      ),
-                    ),
-                  ],
-                ),
+                'Found $_totalResults results',
+                style: GoogleFonts.montserrat(fontSize: 14, color: const Color(0xFF666666)),
               ),
             ],
           ),
         ),
         Expanded(
-          child: ListView.builder(
+          child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: searchResults.length,
-            itemBuilder: (context, index) {
-              final item = searchResults[index];
-              return _buildResultCard(item);
-            },
+            children: [
+              // Restaurant results
+              if (_restaurantResults.isNotEmpty && selectedFilter != 'food') ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Restaurants',
+                    style: GoogleFonts.montserrat(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.evergreen,
+                    ),
+                  ),
+                ),
+                ..._restaurantResults.map((r) => _buildRestaurantCard(r)),
+                const SizedBox(height: 16),
+              ],
+              // Menu item results
+              if (_menuResults.isNotEmpty && selectedFilter != 'restaurants') ...[
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(
+                    'Menu Items',
+                    style: GoogleFonts.montserrat(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.evergreen,
+                    ),
+                  ),
+                ),
+                ..._menuResults.map((r) => _buildMenuItemCard(r)),
+              ],
+            ],
           ),
         ),
       ],
     );
   }
 
-  Widget _buildResultCard(Map<String, dynamic> item) {
-    final isRestaurant = item['type'] == 'restaurants';
+  Widget _buildRestaurantCard(Restaurant restaurant) {
     return GestureDetector(
       onTap: () {
-        if (isRestaurant) {
-          Navigator.pushNamed(context, '/merchant-detail');
-        } else {
-          Navigator.pushNamed(context, '/food-detail');
-        }
+        Navigator.pushNamed(
+          context,
+          AppRoutes.merchantDetail,
+          arguments: {'restaurantId': restaurant.id},
+        );
       },
       child: Container(
         margin: const EdgeInsets.only(bottom: 12),
@@ -386,18 +439,15 @@ class _SearchScreenState extends State<SearchScreen> {
           children: [
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
-              child: Image.asset(
-                item['image'],
-                width: 70,
-                height: 70,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) => Container(
-                  width: 70,
-                  height: 70,
-                  color: Colors.grey[200],
-                  child: const Icon(Icons.fastfood, color: Colors.grey),
-                ),
-              ),
+              child: restaurant.imageUrl != null && restaurant.imageUrl!.isNotEmpty
+                  ? Image.network(
+                      restaurant.imageUrl!,
+                      width: 70,
+                      height: 70,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _buildPlaceholder(70, Icons.restaurant),
+                    )
+                  : _buildPlaceholder(70, Icons.restaurant),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -405,7 +455,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    item['name'],
+                    restaurant.restaurantName,
                     style: GoogleFonts.montserrat(
                       fontSize: 14,
                       fontWeight: FontWeight.w600,
@@ -413,34 +463,34 @@ class _SearchScreenState extends State<SearchScreen> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Text(
-                    isRestaurant ? item['cuisine'] : item['category'].toString().toUpperCase(),
-                    style: GoogleFonts.montserrat(
-                      fontSize: 12,
-                      color: const Color(0xFF999999),
+                  if (restaurant.description != null)
+                    Text(
+                      restaurant.description!,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: GoogleFonts.montserrat(fontSize: 12, color: const Color(0xFF999999)),
                     ),
-                  ),
                   const SizedBox(height: 4),
                   Row(
                     children: [
                       const Icon(Icons.star, size: 14, color: AppColors.amberFlame),
                       const SizedBox(width: 4),
                       Text(
-                        '${item['rating']}',
+                        (restaurant.rating ?? 0).toStringAsFixed(1),
                         style: GoogleFonts.montserrat(
                           fontSize: 12,
                           fontWeight: FontWeight.w500,
                           color: AppColors.evergreen,
                         ),
                       ),
-                      if (!isRestaurant) ...[
-                        const Spacer(),
-                        Text(
-                          '₱${item['price']}',
-                          style: GoogleFonts.montserrat(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.turfGreen,
+                      if (restaurant.address.isNotEmpty) ...[
+                        Text(' • ', style: GoogleFonts.montserrat(fontSize: 12, color: const Color(0xFF999999))),
+                        Expanded(
+                          child: Text(
+                            restaurant.address,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.montserrat(fontSize: 11, color: const Color(0xFF999999)),
                           ),
                         ),
                       ],
@@ -452,6 +502,109 @@ class _SearchScreenState extends State<SearchScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildMenuItemCard(RecommendedItem rec) {
+    final item = rec.menuItem;
+    return GestureDetector(
+      onTap: () {
+        Navigator.pushNamed(
+          context,
+          AppRoutes.foodDetail,
+          arguments: {
+            'menuItem': item,
+            'restaurantId': item.restaurantId,
+            'restaurantName': rec.restaurantName,
+          },
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(color: Colors.black.withValues(alpha: 0.05), blurRadius: 10),
+          ],
+        ),
+        child: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: item.imageUrl != null && item.imageUrl!.isNotEmpty
+                  ? Image.network(
+                      item.imageUrl!,
+                      width: 70,
+                      height: 70,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _buildPlaceholder(70, Icons.fastfood),
+                    )
+                  : _buildPlaceholder(70, Icons.fastfood),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    style: GoogleFonts.montserrat(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: AppColors.evergreen,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    rec.restaurantName,
+                    style: GoogleFonts.montserrat(fontSize: 12, color: const Color(0xFF999999)),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      if (rec.restaurantRating != null) ...[
+                        const Icon(Icons.star, size: 14, color: AppColors.amberFlame),
+                        const SizedBox(width: 4),
+                        Text(
+                          rec.restaurantRating!.toStringAsFixed(1),
+                          style: GoogleFonts.montserrat(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.evergreen,
+                          ),
+                        ),
+                      ],
+                      const Spacer(),
+                      Text(
+                        '₱${item.price.toStringAsFixed(0)}',
+                        style: GoogleFonts.montserrat(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: AppColors.turfGreen,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlaceholder(double size, IconData icon) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: Colors.grey[200],
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Icon(icon, color: Colors.grey),
     );
   }
 
@@ -482,10 +635,7 @@ class _SearchScreenState extends State<SearchScreen> {
           Text(
             'We couldn\'t find what you\'re looking for.\nTry searching with different keywords.',
             textAlign: TextAlign.center,
-            style: GoogleFonts.montserrat(
-              fontSize: 14,
-              color: const Color(0xFF666666),
-            ),
+            style: GoogleFonts.montserrat(fontSize: 14, color: const Color(0xFF666666)),
           ),
         ],
       ),

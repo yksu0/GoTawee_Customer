@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import 'dart:async';
 import '../constants/app_colors.dart';
 
@@ -109,35 +110,91 @@ class _ConfirmationScreenState extends State<ConfirmationScreen>
     
     setState(() {
       _isVerifying = true;
+      _message = null;
     });
 
-    // Simulate verification
-    await Future.delayed(const Duration(milliseconds: 1500));
+    final code = _codeControllers.map((c) => c.text).join();
+    final email = widget.email;
 
-    setState(() {
-      _isVerifying = false;
-      _isSuccess = true;
-      _message = 'Email verified successfully! Redirecting...';
-    });
+    if (email == null || email.isEmpty) {
+      setState(() {
+        _isVerifying = false;
+        _isSuccess = false;
+        _message = 'Email address not found. Please go back and try again.';
+      });
+      return;
+    }
 
-    await Future.delayed(const Duration(seconds: 2));
-    if (mounted) {
-      Navigator.of(context).pushReplacementNamed('/home');
+    try {
+      await Supabase.instance.client.auth.verifyOTP(
+        type: OtpType.signup,
+        email: email,
+        token: code,
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _isVerifying = false;
+        _isSuccess = true;
+        _message = 'Email verified successfully! Redirecting...';
+      });
+
+      // Brief pause so user sees success, then navigate
+      await Future.delayed(const Duration(seconds: 1));
+      if (mounted) {
+        Navigator.of(context).pushReplacementNamed('/home');
+      }
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isVerifying = false;
+        _isSuccess = false;
+        _message = e.message;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _isVerifying = false;
+        _isSuccess = false;
+        _message = 'Verification failed. Please try again.';
+      });
     }
   }
 
   void _handleResend() async {
+    final email = widget.email;
+    if (email == null || email.isEmpty) return;
+
     setState(() {
       _canResend = false;
-      _timeLeft = 300;
-      _message = 'New code sent! Check your email.';
+      _message = 'Sending new code...';
       _isSuccess = true;
-      for (var controller in _codeControllers) {
-        controller.clear();
-      }
     });
-    _focusNodes[0].requestFocus();
-    _startTimer();
+
+    try {
+      await Supabase.instance.client.auth.resend(
+        type: OtpType.signup,
+        email: email,
+      );
+      if (!mounted) return;
+      setState(() {
+        _timeLeft = 300;
+        _message = 'New code sent! Check your email.';
+        _isSuccess = true;
+        for (var controller in _codeControllers) {
+          controller.clear();
+        }
+      });
+      _focusNodes[0].requestFocus();
+      _startTimer();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _canResend = true;
+        _message = 'Failed to resend code. Please try again.';
+        _isSuccess = false;
+      });
+    }
   }
 
   @override
